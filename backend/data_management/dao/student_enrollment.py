@@ -1,5 +1,3 @@
-from typing import Optional
-
 from sqlmodel import Field
 
 from data_management.dao.base import TimestampMixin
@@ -10,10 +8,10 @@ class StudentEnrollment(TimestampMixin, table=True):
 
     __tablename__ = "student_enrollment"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     student_id: int = Field(foreign_key="student.id")
     academic_year_id: int = Field(foreign_key="academic_year.id")
     student_class: str
     section: str
-    roll_no: Optional[int] = None
-    outcome: Optional[str] = None  # EnrollmentOutcome; NULL while the year is in progress
+    roll_no: int | None = None
+    outcome: str | None = None  # EnrollmentOutcome; NULL while the year is in progress

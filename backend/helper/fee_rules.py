@@ -6,10 +6,11 @@ On a given date, the expected share of each annual fee is the highest milestone
 percentage already reached. At the end of the term the whole fee is expected
 (balances never carry over). One-off fees are expected as soon as they are added.
 """
-from datetime import date
-from typing import Iterable, Tuple
 
-Milestone = Tuple[date, int]  # (due date, cumulative percent)
+from collections.abc import Iterable
+from datetime import date
+
+Milestone = tuple[date, int]  # (due date, cumulative percent)
 
 
 def expected_percent(milestones: Iterable[Milestone], as_of: date, term_end: date) -> int:

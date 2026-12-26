@@ -4,12 +4,12 @@ Money helpers.
 All amounts are stored as integer paise (Rs 1 = 100 paise) so that sums and
 balance comparisons are exact. Convert only at the UI / report boundary.
 """
+
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Union
 
 from num2words import num2words
 
-Number = Union[int, float, str, Decimal]
+Number = int | float | str | Decimal
 
 
 def rupees_to_paise(amount: Number) -> int:

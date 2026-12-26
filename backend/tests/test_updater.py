@@ -1,4 +1,5 @@
 """The app's side of the update protocol. deploy/deploy.ps1 is the other side."""
+
 import json
 import os
 import time
@@ -36,11 +37,14 @@ def test_request_is_written_for_the_host(host, tmp_path, monkeypatch):
         updater.request_update(_backup(tmp_path))
 
 
-@pytest.mark.parametrize("state,message", [
-    ({"behind": 0}, "up to date"),
-    ({"behind": 1, "problem": "Program files were edited."}, "edited"),
-    ({"behind": 1, "age": 600}, "agent is not running"),
-])
+@pytest.mark.parametrize(
+    "state,message",
+    [
+        ({"behind": 0}, "up to date"),
+        ({"behind": 1, "problem": "Program files were edited."}, "edited"),
+        ({"behind": 1, "age": 600}, "agent is not running"),
+    ],
+)
 def test_refusals(host, tmp_path, monkeypatch, state, message):
     monkeypatch.setattr(updater, "CHECK_WAIT_SECONDS", 0)
     host(**state)

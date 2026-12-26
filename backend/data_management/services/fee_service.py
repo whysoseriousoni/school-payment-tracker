@@ -5,8 +5,8 @@ Tuition and van are annual fees: one due per student per term, taken from the
 assigned fee plan (or a custom amount with a reason) and paid in any number of
 instalments. One-off fees (books, uniform, custom) are added per student.
 """
+
 from datetime import date
-from typing import Dict, List, Optional
 
 from sqlmodel import Session
 
@@ -23,17 +23,17 @@ from data_management.dto.fee import (
     PlanSaveResult,
     fee_type_label,
 )
-from queries import fees as repo
-from queries import students as student_queries
 from data_management.services.errors import BusinessRuleError, NotFoundError
 from data_management.sql_manager import session_scope
 from helper import fee_rules
 from helper.clock import today_ist
 from helper.money import format_inr
+from queries import fees as repo
+from queries import students as student_queries
 from statics import EnrollmentOutcome, FeeType
 
-
 # ---------- helpers shared with other services (run inside their transaction) ----------
+
 
 def get_enrollment(session: Session, enrollment_id: int) -> StudentEnrollment:
     enrollment = session.get(StudentEnrollment, enrollment_id)
@@ -42,17 +42,26 @@ def get_enrollment(session: Session, enrollment_id: int) -> StudentEnrollment:
     return enrollment
 
 
-def _plan_read(plan: FeePlan, counts: Optional[Dict[int, int]] = None) -> FeePlanRead:
-    return FeePlanRead.model_validate(plan).model_copy(update={"students_assigned": (counts or {}).get(plan.id, 0)})
+def _plan_read(plan: FeePlan, counts: dict[int, int] | None = None) -> FeePlanRead:
+    return FeePlanRead.model_validate(plan).model_copy(
+        update={"students_assigned": (counts or {}).get(plan.id, 0)}
+    )
 
 
-def assign_in_session(session: Session, enrollment: StudentEnrollment, fee_type: str,
-                      plan: Optional[FeePlan] = None, custom_amount_paise: Optional[int] = None,
-                      reason: Optional[str] = None) -> StudentFeeDue:
+def assign_in_session(
+    session: Session,
+    enrollment: StudentEnrollment,
+    fee_type: str,
+    plan: FeePlan | None = None,
+    custom_amount_paise: int | None = None,
+    reason: str | None = None,
+) -> StudentFeeDue:
     """Creates or changes the student's annual due for `fee_type`."""
     if plan is not None:
         if plan.academic_year_id != enrollment.academic_year_id or plan.fee_type != fee_type:
-            raise BusinessRuleError(f"Plan {plan.code} is not a {fee_type_label(fee_type)} plan for this term")
+            raise BusinessRuleError(
+                f"Plan {plan.code} is not a {fee_type_label(fee_type)} plan for this term"
+            )
         if not plan.is_active:
             raise BusinessRuleError(f"Plan {plan.code} is inactive")
         amount, plan_id, override = plan.annual_amount_paise, plan.id, None
@@ -65,28 +74,32 @@ def assign_in_session(session: Session, enrollment: StudentEnrollment, fee_type:
     else:
         paid = repo.paid_amount(session, due.id)
         if amount < paid:
-            raise BusinessRuleError(f"{format_inr(paid)} has already been paid towards {fee_type_label(fee_type)}; "
-                                    f"the new amount cannot be lower than that")
+            raise BusinessRuleError(
+                f"{format_inr(paid)} has already been paid towards {fee_type_label(fee_type)}; "
+                f"the new amount cannot be lower than that"
+            )
     due.fee_plan_id, due.amount_due_paise, due.override_reason = plan_id, amount, override
     session.add(due)
     session.flush()
     return due
 
 
-def assign_default_tuition(session: Session, enrollment: StudentEnrollment, category: Optional[str]) -> bool:
+def assign_default_tuition(session: Session, enrollment: StudentEnrollment, category: str | None) -> bool:
     """Gives a new enrollment its default tuition plan. Returns False when no default plan exists."""
     if repo.annual_due(session, enrollment.id, FeeType.TUITION.value):
         return True
-    plan = repo.default_plan(session, enrollment.academic_year_id, FeeType.TUITION.value,
-                             enrollment.student_class, category)
+    plan = repo.default_plan(
+        session, enrollment.academic_year_id, FeeType.TUITION.value, enrollment.student_class, category
+    )
     if plan is None:
         return False
     assign_in_session(session, enrollment, FeeType.TUITION.value, plan=plan)
     return True
 
 
-def stop_annual_fees(session: Session, enrollment_id: int, reason: str,
-                     fee_types=(FeeType.TUITION.value, FeeType.VAN.value)) -> Dict[str, int]:
+def stop_annual_fees(
+    session: Session, enrollment_id: int, reason: str, fee_types=(FeeType.TUITION.value, FeeType.VAN.value)
+) -> dict[str, int]:
     """Unpaid annual fees are removed; part-paid ones are reduced to what has been paid."""
     removed = trimmed = 0
     for fee_type in fee_types:
@@ -106,21 +119,27 @@ def stop_annual_fees(session: Session, enrollment_id: int, reason: str,
     return {"removed": removed, "trimmed": trimmed}
 
 
-def dues_for(session: Session, enrollment_id: int) -> List[FeeDueRead]:
+def dues_for(session: Session, enrollment_id: int) -> list[FeeDueRead]:
     return [FeeDueRead(**row) for row in repo.dues_with_status(session, enrollment_id)]
 
 
 # ---------- plans ----------
 
-def list_plans(academic_year_id: int, fee_type: Optional[str] = None, active_only: bool = False) -> List[FeePlanRead]:
+
+def list_plans(
+    academic_year_id: int, fee_type: str | None = None, active_only: bool = False
+) -> list[FeePlanRead]:
     with session_scope() as session:
         counts = repo.assignment_counts(session, academic_year_id)
         plans = repo.plans_for_year(session, academic_year_id)
-        return [_plan_read(p, counts) for p in plans
-                if (fee_type is None or p.fee_type == fee_type) and (p.is_active or not active_only)]
+        return [
+            _plan_read(p, counts)
+            for p in plans
+            if (fee_type is None or p.fee_type == fee_type) and (p.is_active or not active_only)
+        ]
 
 
-def save_plan(data: FeePlanInput, plan_id: Optional[int] = None) -> PlanSaveResult:
+def save_plan(data: FeePlanInput, plan_id: int | None = None) -> PlanSaveResult:
     """Creates or updates a plan. A changed amount flows to every student on the plan (unless already overpaid)."""
     with session_scope() as session:
         if session.get(AcademicYear, data.academic_year_id) is None:
@@ -131,12 +150,17 @@ def save_plan(data: FeePlanInput, plan_id: Optional[int] = None) -> PlanSaveResu
         plan = session.get(FeePlan, plan_id) if plan_id else FeePlan(academic_year_id=data.academic_year_id)
         if plan is None:
             raise NotFoundError("Fee plan not found")
-        if plan_id and plan.fee_type != data.fee_type and repo.assignment_counts(session, plan.academic_year_id).get(plan.id):
+        if (
+            plan_id
+            and plan.fee_type != data.fee_type
+            and repo.assignment_counts(session, plan.academic_year_id).get(plan.id)
+        ):
             raise BusinessRuleError(f"{plan.code} is assigned to students; its fee type cannot change")
 
         if data.is_default:
-            repo.clear_default(session, data.academic_year_id, data.fee_type, data.student_class, data.category,
-                               plan_id)
+            repo.clear_default(
+                session, data.academic_year_id, data.fee_type, data.student_class, data.category, plan_id
+            )
         for field, value in data.model_dump().items():
             setattr(plan, field, value)
         session.add(plan)
@@ -181,10 +205,19 @@ def copy_plans(from_year_id: int, to_year_id: int, increase_percent: float = 0.0
             if repo.plan_by_code(session, to_year_id, plan.code):
                 continue
             amount = int(round(plan.annual_amount_paise * (1 + increase_percent / 100) / 100)) * 100
-            session.add(FeePlan(academic_year_id=to_year_id, code=plan.code, fee_type=plan.fee_type,
-                                student_class=plan.student_class, category=plan.category,
-                                annual_amount_paise=amount, is_default=plan.is_default, is_active=plan.is_active,
-                                description=plan.description))
+            session.add(
+                FeePlan(
+                    academic_year_id=to_year_id,
+                    code=plan.code,
+                    fee_type=plan.fee_type,
+                    student_class=plan.student_class,
+                    category=plan.category,
+                    annual_amount_paise=amount,
+                    is_default=plan.is_default,
+                    is_active=plan.is_active,
+                    description=plan.description,
+                )
+            )
             copied += 1
         if not repo.milestones(session, to_year_id):
             shift = target.start_date.year - source.start_date.year
@@ -193,14 +226,20 @@ def copy_plans(from_year_id: int, to_year_id: int, increase_percent: float = 0.0
                     shifted = milestone.due_date.replace(year=milestone.due_date.year + shift)
                 except ValueError:  # 29 Feb
                     shifted = milestone.due_date.replace(year=milestone.due_date.year + shift, day=28)
-                session.add(FeeMilestone(academic_year_id=to_year_id, due_date=shifted,
-                                         cumulative_percent=milestone.cumulative_percent))
+                session.add(
+                    FeeMilestone(
+                        academic_year_id=to_year_id,
+                        due_date=shifted,
+                        cumulative_percent=milestone.cumulative_percent,
+                    )
+                )
         return copied
 
 
 # ---------- milestones ----------
 
-def get_milestones(academic_year_id: int) -> List[MilestoneRead]:
+
+def get_milestones(academic_year_id: int) -> list[MilestoneRead]:
     with session_scope() as session:
         return [MilestoneRead.model_validate(m) for m in repo.milestones(session, academic_year_id)]
 
@@ -220,11 +259,18 @@ def save_milestones(data: MilestoneSet) -> None:
 
 # ---------- assignment ----------
 
-def assignment_rows(academic_year_id: int, student_class: Optional[str] = None, section: Optional[str] = None,
-                    category: Optional[str] = None) -> List[AssignmentRow]:
+
+def assignment_rows(
+    academic_year_id: int,
+    student_class: str | None = None,
+    section: str | None = None,
+    category: str | None = None,
+) -> list[AssignmentRow]:
     with session_scope() as session:
-        return [AssignmentRow(**row) for row in repo.assignment_rows(session, academic_year_id, student_class,
-                                                                     section, category)]
+        return [
+            AssignmentRow(**row)
+            for row in repo.assignment_rows(session, academic_year_id, student_class, section, category)
+        ]
 
 
 def assign(data: FeeAssignment) -> FeeDueRead:
@@ -235,15 +281,19 @@ def assign(data: FeeAssignment) -> FeeDueRead:
             plan = session.get(FeePlan, data.fee_plan_id)
             if plan is None:
                 raise NotFoundError("Fee plan not found")
-        due = assign_in_session(session, enrollment, data.fee_type, plan, data.custom_amount_paise, data.reason)
+        due = assign_in_session(
+            session, enrollment, data.fee_type, plan, data.custom_amount_paise, data.reason
+        )
         return next(d for d in dues_for(session, enrollment.id) if d.fee_due_id == due.id)
 
 
-def assign_defaults(academic_year_id: int, student_class: Optional[str] = None) -> Dict[str, object]:
+def assign_defaults(academic_year_id: int, student_class: str | None = None) -> dict[str, object]:
     """Gives every active student without tuition their default plan. Reports who has no matching plan."""
     assigned, missing = 0, []
     with session_scope() as session:
-        for enrollment, student in student_queries.active_enrollments(session, academic_year_id, student_class):
+        for enrollment, student in student_queries.active_enrollments(
+            session, academic_year_id, student_class
+        ):
             if enrollment.outcome in (EnrollmentOutcome.LEFT.value, EnrollmentOutcome.PASSED_OUT.value):
                 continue
             if repo.annual_due(session, enrollment.id, FeeType.TUITION.value):
@@ -251,20 +301,24 @@ def assign_defaults(academic_year_id: int, student_class: Optional[str] = None) 
             if assign_default_tuition(session, enrollment, student.category):
                 assigned += 1
             else:
-                missing.append(f"{student.name} ({enrollment.student_class}, {student.category or 'no category'})")
+                missing.append(
+                    f"{student.name} ({enrollment.student_class}, {student.category or 'no category'})"
+                )
     return {"assigned": assigned, "missing": missing}
 
 
-def remove_van(enrollment_id: int) -> Dict[str, int]:
+def remove_van(enrollment_id: int) -> dict[str, int]:
     with session_scope() as session:
         get_enrollment(session, enrollment_id)
-        return stop_annual_fees(session, enrollment_id, f"Van stopped on {today_ist():%d %b %Y}",
-                                fee_types=(FeeType.VAN.value,))
+        return stop_annual_fees(
+            session, enrollment_id, f"Van stopped on {today_ist():%d %b %Y}", fee_types=(FeeType.VAN.value,)
+        )
 
 
 # ---------- ledger ----------
 
-def get_ledger(enrollment_id: int) -> List[FeeDueRead]:
+
+def get_ledger(enrollment_id: int) -> list[FeeDueRead]:
     with session_scope() as session:
         get_enrollment(session, enrollment_id)
         return dues_for(session, enrollment_id)
@@ -278,8 +332,12 @@ def receipt_count(enrollment_id: int) -> int:
 def add_one_off_due(data: OneOffDueCreate) -> FeeDueRead:
     with session_scope() as session:
         get_enrollment(session, data.enrollment_id)
-        due = StudentFeeDue(enrollment_id=data.enrollment_id, fee_type=data.fee_type,
-                            description=data.description, amount_due_paise=data.amount_paise)
+        due = StudentFeeDue(
+            enrollment_id=data.enrollment_id,
+            fee_type=data.fee_type,
+            description=data.description,
+            amount_due_paise=data.amount_paise,
+        )
         session.add(due)
         session.flush()
         return next(item for item in dues_for(session, data.enrollment_id) if item.fee_due_id == due.id)
@@ -295,7 +353,7 @@ def remove_due(fee_due_id: int) -> None:
         session.delete(due)
 
 
-def payment_status(enrollment_id: int, as_of: Optional[date] = None) -> dict:
+def payment_status(enrollment_id: int, as_of: date | None = None) -> dict:
     """Expected and overdue amounts for one student, using the term's milestones."""
     with session_scope() as session:
         enrollment = get_enrollment(session, enrollment_id)
@@ -312,6 +370,12 @@ def payment_status(enrollment_id: int, as_of: Optional[date] = None) -> dict:
             expected += due_expected
             overdue += max(0, due_expected - due.amount_paid_paise)
         upcoming = fee_rules.next_milestone(milestones, as_of)
-        return {"as_of": as_of, "expected_percent": percent, "expected_paise": expected, "overdue_paise": overdue,
-                "next_milestone": upcoming, "has_milestones": bool(milestones),
-                "receipts": repo.receipt_count(session, enrollment_id)}
+        return {
+            "as_of": as_of,
+            "expected_percent": percent,
+            "expected_paise": expected,
+            "overdue_paise": overdue,
+            "next_milestone": upcoming,
+            "has_milestones": bool(milestones),
+            "receipts": repo.receipt_count(session, enrollment_id),
+        }

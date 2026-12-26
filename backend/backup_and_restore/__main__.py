@@ -3,6 +3,7 @@ Command line backup, for Windows Task Scheduler / cron:
     python -m backup_and_restore            take a backup now
     python -m backup_and_restore --if-due   only if the last weekly backup is 7+ days old
 """
+
 import sys
 
 from backup_and_restore.service import create_backup, prune_automatic_backups, run_scheduled_backup_if_due

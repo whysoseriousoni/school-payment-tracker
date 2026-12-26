@@ -5,6 +5,7 @@ To add a migration: create mNNN_description.py with VERSION, NAME and
 upgrade(conn, log), then append it to MIGRATIONS. Never edit a migration that
 has already been applied to a real database.
 """
+
 from data_management.migrations import (
     m001_core_schema,
     m002_import_prototype_data,

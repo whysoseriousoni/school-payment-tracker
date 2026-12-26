@@ -1,5 +1,4 @@
 from datetime import date
-from typing import List, Optional
 
 from sqlalchemy import text
 from sqlmodel import Session
@@ -31,23 +30,37 @@ SELECT a.payment_id, a.fee_due_id, a.amount_paise, d.fee_type, d.description, fp
 """
 
 
-def find(session: Session, payment_id: Optional[int] = None, receipt_no: Optional[str] = None,
-         student_id: Optional[int] = None, enrollment_id: Optional[int] = None,
-         date_from: Optional[date] = None, date_to: Optional[date] = None, limit: int = 1000) -> List[dict]:
+def find(
+    session: Session,
+    payment_id: int | None = None,
+    receipt_no: str | None = None,
+    student_id: int | None = None,
+    enrollment_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 1000,
+) -> list[dict]:
     params = {
-        "payment_id": payment_id, "receipt_no": receipt_no, "student_id": student_id, "enrollment_id": enrollment_id,
+        "payment_id": payment_id,
+        "receipt_no": receipt_no,
+        "student_id": student_id,
+        "enrollment_id": enrollment_id,
         "date_from": date_from.isoformat() if date_from else None,
-        "date_to": date_to.isoformat() if date_to else None, "limit": limit,
+        "date_to": date_to.isoformat() if date_to else None,
+        "limit": limit,
     }
     return [dict(row) for row in session.execute(text(_PAYMENT_SQL), params).mappings()]
 
 
-def allocations_for(session: Session, payment_ids: List[int]) -> List[dict]:
+def allocations_for(session: Session, payment_ids: list[int]) -> list[dict]:
     if not payment_ids:
         return []
     placeholders = ", ".join(f":p{index}" for index in range(len(payment_ids)))
     params = {f"p{index}": value for index, value in enumerate(payment_ids)}
-    return [dict(row) for row in session.execute(text(_ALLOCATIONS_SQL.format(ids=placeholders)), params).mappings()]
+    return [
+        dict(row)
+        for row in session.execute(text(_ALLOCATIONS_SQL.format(ids=placeholders)), params).mappings()
+    ]
 
 
 def next_receipt_number(session: Session, academic_year_id: int) -> int:

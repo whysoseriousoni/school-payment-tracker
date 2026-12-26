@@ -1,5 +1,4 @@
 from datetime import date
-from typing import List, Optional
 
 from pydantic import Field, NaiveDatetime, field_validator, model_validator
 
@@ -18,9 +17,9 @@ class PaymentCreate(DTO):
     paid_on: date
     payment_method: str
     billing_name: str
-    payment_notes: Optional[str] = None
-    notes: Optional[str] = None
-    allocations: List[AllocationInput] = Field(min_length=1)
+    payment_notes: str | None = None
+    notes: str | None = None
+    allocations: list[AllocationInput] = Field(min_length=1)
 
     _billing_name = field_validator("billing_name")(clean_name)
     _paid_on = field_validator("paid_on")(not_in_future)
@@ -68,13 +67,13 @@ class PaymentRead(DTO):
     amount_paise: int
     amount_in_words: str
     payment_method: str
-    payment_notes: Optional[str]
-    billing_name: Optional[str]
-    notes: Optional[str]
-    collected_by: Optional[str]
+    payment_notes: str | None
+    billing_name: str | None
+    notes: str | None
+    collected_by: str | None
     is_voided: bool
-    void_reason: Optional[str]
-    voided_on: Optional[NaiveDatetime]
-    voided_by: Optional[str]
+    void_reason: str | None
+    voided_on: NaiveDatetime | None
+    voided_by: str | None
     inserted_on: NaiveDatetime
-    allocations: List[AllocationRead]
+    allocations: list[AllocationRead]

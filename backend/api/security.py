@@ -5,13 +5,13 @@ The cookie holds user id, expiry and a short digest of the password hash, signed
 with a key kept in secrets/session.key. Every request re-reads the account, so
 deactivating a user or changing a password ends their sessions at once.
 """
+
 import base64
 import hashlib
 import hmac
 import json
 import secrets
 import time
-from typing import Dict, List
 
 from fastapi import Depends, HTTPException, Request, Response
 
@@ -22,8 +22,8 @@ from data_management.services import auth_service
 COOKIE = "spt_session"
 MAX_FAILURES, LOCK_SECONDS = 5, 300
 
-_revoked: Dict[str, float] = {}  # logged-out session ids
-_failures: Dict[str, List[float]] = {}
+_revoked: dict[str, float] = {}  # logged-out session ids
+_failures: dict[str, list[float]] = {}
 
 
 def _secret() -> bytes:
@@ -46,11 +46,22 @@ def _password_version(password_hash: str) -> str:
 def start_session(response: Response, user_id: int) -> None:
     account = auth_service.get_account(user_id)
     lifetime = settings.SESSION_HOURS * 3600
-    payload = {"uid": user_id, "exp": int(time.time()) + lifetime, "jti": secrets.token_hex(8),
-               "pv": _password_version(account.password_hash)}
+    payload = {
+        "uid": user_id,
+        "exp": int(time.time()) + lifetime,
+        "jti": secrets.token_hex(8),
+        "pv": _password_version(account.password_hash),
+    }
     body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
-    response.set_cookie(COOKIE, f"{body}.{_sign(body)}", max_age=lifetime, httponly=True, secure=True,
-                        samesite="lax", path="/")
+    response.set_cookie(
+        COOKIE,
+        f"{body}.{_sign(body)}",
+        max_age=lifetime,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
 
 
 def _payload(request: Request) -> dict:
@@ -99,6 +110,7 @@ def require_admin(user: UserRead) -> None:
 
 
 # ---------- login throttling ----------
+
 
 def check_throttle(key: str) -> None:
     recent = [t for t in _failures.get(key, []) if time.time() - t < LOCK_SECONDS]

@@ -4,6 +4,7 @@ One-time (and safe to repeat) setup: virtual environment, packages, UI packages,
     python scripts/setup.py            development
     python scripts/setup.py --build    also build the UI for production use
 """
+
 import hashlib
 import shutil
 import subprocess
@@ -34,7 +35,11 @@ def record(marker: Path, *sources: Path) -> None:
 def node_version() -> str:
     """Stops early on an old Node.js: npm would install the UI tools without their native parts."""
     node = shutil.which("node")
-    version = subprocess.run([node, "--version"], capture_output=True, text=True, check=True).stdout.strip() if node else ""
+    version = (
+        subprocess.run([node, "--version"], capture_output=True, text=True, check=True).stdout.strip()
+        if node
+        else ""
+    )
     parts = tuple(int(n) for n in version.lstrip("v").split(".")[:2]) if version else (0, 0)
     if not ((20, 19) <= parts < (21, 0) or parts >= (22, 12)):
         sys.exit(f"Node.js 22 LTS (or 20.19+) is required, found {version or 'none'}: https://nodejs.org")
@@ -42,8 +47,6 @@ def node_version() -> str:
 
 
 def main() -> None:
-    if sys.version_info < (3, 10):
-        sys.exit("Python 3.10 or newer is required.")
     node = node_version()
     npm = shutil.which("npm")
     if not npm:

@@ -12,11 +12,12 @@ Guarantees:
   * `PRAGMA foreign_key_check` must pass before a migration is committed.
   * Applied versions are recorded in `schema_migrations`, so re-running is a no-op.
 """
+
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Callable, List, Optional, Union
 
 from data_management.sql_manager import backup_database, get_database_path
 from helper.clock import now_ist
@@ -35,7 +36,7 @@ class MigrationError(RuntimeError):
 class AppliedMigration:
     version: int
     name: str
-    messages: List[str]
+    messages: list[str]
 
 
 def execute_script(conn: sqlite3.Connection, script: str) -> None:
@@ -65,7 +66,7 @@ def _ensure_version_table(conn: sqlite3.Connection) -> None:
     )
 
 
-def applied_versions(conn: sqlite3.Connection) -> List[int]:
+def applied_versions(conn: sqlite3.Connection) -> list[int]:
     _ensure_version_table(conn)
     return [row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
 
@@ -78,7 +79,7 @@ def _has_user_tables(conn: sqlite3.Connection) -> bool:
     return row[0] > 0
 
 
-def _registered_migrations() -> List[ModuleType]:
+def _registered_migrations() -> list[ModuleType]:
     from data_management.migrations import MIGRATIONS
 
     versions = [module.VERSION for module in MIGRATIONS]
@@ -88,13 +89,15 @@ def _registered_migrations() -> List[ModuleType]:
 
 
 def run_pending_migrations(
-    db_path: Optional[Union[str, Path]] = None,
-    backup_dir: Optional[Union[str, Path]] = None,
-) -> List[AppliedMigration]:
+    db_path: str | Path | None = None,
+    backup_dir: str | Path | None = None,
+) -> list[AppliedMigration]:
     """Apply every migration not yet recorded. Returns what was applied."""
     if sqlite3.sqlite_version_info < (3, 35, 0):  # UPSERT ... RETURNING is used for receipt numbers
-        raise MigrationError(f"SQLite 3.35 or newer is required; this Python has {sqlite3.sqlite_version}. "
-                             "Install a current Python 3.10.x release.")
+        raise MigrationError(
+            f"SQLite 3.35 or newer is required; this Python has {sqlite3.sqlite_version}. "
+            "Install a current Python 3.10.x release."
+        )
     db_path = Path(db_path or get_database_path())
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -116,7 +119,7 @@ def run_pending_migrations(
                 db_path=db_path,
             )
 
-        applied: List[AppliedMigration] = []
+        applied: list[AppliedMigration] = []
         for module in pending:
             applied.append(_apply_one(conn, module))
         return applied
@@ -125,7 +128,7 @@ def run_pending_migrations(
 
 
 def _apply_one(conn: sqlite3.Connection, module: ModuleType) -> AppliedMigration:
-    messages: List[str] = []
+    messages: list[str] = []
 
     def log(message: str) -> None:
         messages.append(message)

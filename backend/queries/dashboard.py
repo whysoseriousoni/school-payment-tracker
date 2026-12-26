@@ -1,6 +1,6 @@
 """Read-only queries returning DataFrames for analytics and Excel reports (amounts in paise)."""
+
 from datetime import date
-from typing import Optional
 
 import pandas as pd
 from sqlalchemy import text
@@ -59,7 +59,7 @@ def _frame(session: Session, sql: str, params: dict) -> pd.DataFrame:
     return pd.DataFrame(result.fetchall(), columns=list(result.keys()))
 
 
-def _iso(value: Optional[date]) -> Optional[str]:
+def _iso(value: date | None) -> str | None:
     return value.isoformat() if value else None
 
 
@@ -71,23 +71,50 @@ def enrollments(session: Session, year_id: int) -> pd.DataFrame:
     return _frame(session, _ENROLLMENTS_SQL, {"year_id": year_id})
 
 
-def payments(session: Session, year_id: Optional[int] = None, date_from: Optional[date] = None,
-             date_to: Optional[date] = None, include_voided: bool = False) -> pd.DataFrame:
-    return _frame(session, _PAYMENTS_SQL, {"year_id": year_id, "date_from": _iso(date_from),
-                                           "date_to": _iso(date_to), "include_voided": int(include_voided)})
+def payments(
+    session: Session,
+    year_id: int | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    include_voided: bool = False,
+) -> pd.DataFrame:
+    return _frame(
+        session,
+        _PAYMENTS_SQL,
+        {
+            "year_id": year_id,
+            "date_from": _iso(date_from),
+            "date_to": _iso(date_to),
+            "include_voided": int(include_voided),
+        },
+    )
 
 
-def allocations(session: Session, year_id: Optional[int] = None, date_from: Optional[date] = None,
-                date_to: Optional[date] = None) -> pd.DataFrame:
-    return _frame(session, _ALLOCATIONS_SQL, {"year_id": year_id, "date_from": _iso(date_from),
-                                              "date_to": _iso(date_to)})
+def allocations(
+    session: Session, year_id: int | None = None, date_from: date | None = None, date_to: date | None = None
+) -> pd.DataFrame:
+    return _frame(
+        session,
+        _ALLOCATIONS_SQL,
+        {"year_id": year_id, "date_from": _iso(date_from), "date_to": _iso(date_to)},
+    )
 
 
 def years(session: Session) -> pd.DataFrame:
-    return _frame(session, "SELECT id, label, start_date, end_date, is_current FROM academic_year ORDER BY start_date", {})
+    return _frame(
+        session,
+        "SELECT id, label, start_date, end_date, is_current FROM academic_year ORDER BY start_date",
+        {},
+    )
 
 
 def milestones(session: Session, year_id: int) -> list:
-    return [(date.fromisoformat(row[0]), row[1]) for row in session.execute(
-        text("SELECT due_date, cumulative_percent FROM fee_milestone WHERE academic_year_id = :y ORDER BY due_date"),
-        {"y": year_id})]
+    return [
+        (date.fromisoformat(row[0]), row[1])
+        for row in session.execute(
+            text(
+                "SELECT due_date, cumulative_percent FROM fee_milestone WHERE academic_year_id = :y ORDER BY due_date"
+            ),
+            {"y": year_id},
+        )
+    ]

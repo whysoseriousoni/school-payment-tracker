@@ -10,12 +10,13 @@ A container cannot rebuild itself, so the app and the host script
 The host does the work: fetch `master`, build, back up the database, swap the
 container and roll back if the new version does not start.
 """
+
 import json
 import os
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from config import settings
 
@@ -76,14 +77,22 @@ def status(fetch: bool = False) -> dict:
         while time.time() < deadline and _read(STATUS_FILE).get("answered") != wanted:
             time.sleep(1)
     state = _read(STATUS_FILE)
-    result = {**version(), "branch": state.get("branch", "master"), "remote": state.get("remote"),
-              "latest": state.get("latest"), "behind": state.get("behind", 0),
-              "commits": state.get("commits") or [], "problem": state.get("problem")}
+    result = {
+        **version(),
+        "branch": state.get("branch", "master"),
+        "remote": state.get("remote"),
+        "latest": state.get("latest"),
+        "behind": state.get("behind", 0),
+        "commits": state.get("commits") or [],
+        "problem": state.get("problem"),
+    }
     if not in_container():
         result["problem"] = "Updates work in the Docker deployment (deploy\\deploy.ps1). Here, use git pull."
     elif not _agent_running() and result["last_update"].get("phase") not in ("requested", "running"):
-        result["problem"] = ("The update agent is not running on the host computer. "
-                             "Start it with: deploy\\deploy.ps1 -Action watch")
+        result["problem"] = (
+            "The update agent is not running on the host computer. "
+            "Start it with: deploy\\deploy.ps1 -Action watch"
+        )
     return result
 
 

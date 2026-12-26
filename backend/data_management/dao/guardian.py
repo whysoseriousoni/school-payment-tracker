@@ -1,5 +1,3 @@
-from typing import Optional
-
 from sqlmodel import Field
 
 from data_management.dao.base import TimestampMixin
@@ -10,7 +8,7 @@ class Guardian(TimestampMixin, table=True):
 
     __tablename__ = "guardian"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     name: str
-    mobile_number: Optional[str] = Field(default=None, index=True)
-    year_of_birth: Optional[int] = None
+    mobile_number: str | None = Field(default=None, index=True)
+    year_of_birth: int | None = None

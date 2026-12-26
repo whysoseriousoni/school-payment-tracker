@@ -6,6 +6,7 @@ Migration 003 - school settings and duplicate-safe identifiers.
 * identifier.fingerprint: keyed HMAC of the full number, so the same Aadhaar
   cannot be registered twice without ever storing it in plain text.
 """
+
 import sqlite3
 
 from data_management.migrations.runner import LogFn, execute_script

@@ -1,5 +1,4 @@
 """Students, their yearly enrollments and their encrypted identifiers."""
-from typing import List, Optional
 
 from sqlmodel import Session
 
@@ -22,18 +21,19 @@ from data_management.dto.student import (
     StudentSearchResult,
     StudentUpdate,
 )
-from queries import fees as fee_queries
-from queries import students as repo
 from data_management.services import fee_service, guardian_service, identifier_crypto
 from data_management.services.errors import BusinessRuleError, NotFoundError
 from data_management.sql_manager import session_scope
 from helper.logger import get_logger
+from queries import fees as fee_queries
+from queries import students as repo
 from statics import EnrollmentOutcome, FeeType, StudentStatus
 
 logger = get_logger(__name__)
 
 
 # ---------- internal helpers ----------
+
 
 def _get_student(session: Session, student_id: int) -> Student:
     student = session.get(Student, student_id)
@@ -49,14 +49,20 @@ def _get_plan(session: Session, plan_id: int) -> FeePlan:
     return plan
 
 
-def _check_admission_no_free(session: Session, admission_no: str, student_id: Optional[int] = None) -> None:
+def _check_admission_no_free(session: Session, admission_no: str, student_id: int | None = None) -> None:
     clash = repo.by_admission_no(session, admission_no)
     if clash and clash.id != student_id:
         raise BusinessRuleError(f"Admission number {admission_no} is already used by {clash.name}")
 
 
-def _check_roll_no_free(session: Session, academic_year_id: int, student_class: str, section: str,
-                        roll_no: Optional[int], enrollment_id: Optional[int] = None) -> None:
+def _check_roll_no_free(
+    session: Session,
+    academic_year_id: int,
+    student_class: str,
+    section: str,
+    roll_no: int | None,
+    enrollment_id: int | None = None,
+) -> None:
     if roll_no is None:
         return
     clash = repo.roll_number_holder(session, academic_year_id, student_class, section, roll_no)
@@ -81,7 +87,8 @@ def _save_identifier(session: Session, student: Student, data: IdentifierInput) 
                 + (f" to {owner.name} ({owner.admission_no})" if owner else "")
             )
         identifier.ciphertext, identifier.nonce = identifier_crypto.encrypt(
-            data.full_number, student.id, data.identifier_type)
+            data.full_number, student.id, data.identifier_type
+        )
         identifier.fingerprint = fingerprint
     else:
         identifier.ciphertext = identifier.nonce = identifier.fingerprint = None
@@ -95,10 +102,16 @@ def _profile(session: Session, student_id: int) -> StudentProfile:
     student = _get_student(session, student_id)
     identifier = session.get(Identifier, student.identifier_id) if student.identifier_id else None
     return StudentProfile(
-        student_id=student.id, admission_no=student.admission_no, name=student.name,
-        date_of_birth=student.date_of_birth, category=student.category, status=student.status,
-        date_of_join=student.date_of_join, class_joined=student.class_joined,
-        date_of_leaving=student.date_of_leaving, notes=student.notes,
+        student_id=student.id,
+        admission_no=student.admission_no,
+        name=student.name,
+        date_of_birth=student.date_of_birth,
+        category=student.category,
+        status=student.status,
+        date_of_join=student.date_of_join,
+        class_joined=student.class_joined,
+        date_of_leaving=student.date_of_leaving,
+        notes=student.notes,
         identifier_type=identifier.identifier_type if identifier else None,
         identifier_last_4=identifier.last_4_digits if identifier else None,
         has_full_identifier=bool(identifier and identifier.ciphertext),
@@ -110,7 +123,8 @@ def _profile(session: Session, student_id: int) -> StudentProfile:
 
 # ---------- queries ----------
 
-def search_students(criteria: StudentSearch) -> List[StudentSearchResult]:
+
+def search_students(criteria: StudentSearch) -> list[StudentSearchResult]:
     with session_scope() as session:
         return [StudentSearchResult(**row) for row in repo.search(session, criteria)]
 
@@ -120,7 +134,7 @@ def get_profile(student_id: int) -> StudentProfile:
         return _profile(session, student_id)
 
 
-def find_by_id_or_admission_no(value: str) -> Optional[StudentProfile]:
+def find_by_id_or_admission_no(value: str) -> StudentProfile | None:
     value = (value or "").strip()
     if not value:
         return None
@@ -143,6 +157,7 @@ def suggest_admission_number(academic_year_id: int) -> str:
 
 # ---------- commands ----------
 
+
 def create_student(data: StudentCreate) -> StudentProfile:
     with session_scope() as session:
         year = session.get(AcademicYear, data.enrollment.academic_year_id)
@@ -151,12 +166,18 @@ def create_student(data: StudentCreate) -> StudentProfile:
         admission_no = data.admission_no or repo.next_admission_number(session, year.label)
         _check_admission_no_free(session, admission_no)
         enrollment_data = data.enrollment
-        _check_roll_no_free(session, year.id, enrollment_data.student_class, enrollment_data.section,
-                            enrollment_data.roll_no)
+        _check_roll_no_free(
+            session, year.id, enrollment_data.student_class, enrollment_data.section, enrollment_data.roll_no
+        )
 
         student = Student(
-            admission_no=admission_no, name=data.name, date_of_birth=data.date_of_birth, category=data.category,
-            date_of_join=data.date_of_join, class_joined=data.class_joined, notes=data.notes,
+            admission_no=admission_no,
+            name=data.name,
+            date_of_birth=data.date_of_birth,
+            category=data.category,
+            date_of_join=data.date_of_join,
+            class_joined=data.class_joined,
+            notes=data.notes,
             status=StudentStatus.ACTIVE.value,
         )
         session.add(student)
@@ -164,20 +185,26 @@ def create_student(data: StudentCreate) -> StudentProfile:
         if data.identifier:
             _save_identifier(session, student, data.identifier)
 
-        enrollment = StudentEnrollment(student_id=student.id, academic_year_id=year.id,
-                                       student_class=enrollment_data.student_class,
-                                       section=enrollment_data.section, roll_no=enrollment_data.roll_no)
+        enrollment = StudentEnrollment(
+            student_id=student.id,
+            academic_year_id=year.id,
+            student_class=enrollment_data.student_class,
+            section=enrollment_data.section,
+            roll_no=enrollment_data.roll_no,
+        )
         session.add(enrollment)
         session.flush()
 
         if data.tuition_plan_id:
-            fee_service.assign_in_session(session, enrollment, FeeType.TUITION.value,
-                                          plan=_get_plan(session, data.tuition_plan_id))
+            fee_service.assign_in_session(
+                session, enrollment, FeeType.TUITION.value, plan=_get_plan(session, data.tuition_plan_id)
+            )
         else:
             fee_service.assign_default_tuition(session, enrollment, data.category)
         if data.van_plan_id:
-            fee_service.assign_in_session(session, enrollment, FeeType.VAN.value,
-                                          plan=_get_plan(session, data.van_plan_id))
+            fee_service.assign_in_session(
+                session, enrollment, FeeType.VAN.value, plan=_get_plan(session, data.van_plan_id)
+            )
 
         for link in data.guardians:
             guardian_service.link_in_session(session, student.id, link)
@@ -186,13 +213,15 @@ def create_student(data: StudentCreate) -> StudentProfile:
         return _profile(session, student.id)
 
 
-def enroll_existing_student(student_id: int, academic_year_id: int, student_class: str, section: str,
-                            roll_no: Optional[int] = None) -> EnrollmentRead:
+def enroll_existing_student(
+    student_id: int, academic_year_id: int, student_class: str, section: str, roll_no: int | None = None
+) -> EnrollmentRead:
     """Enrolls a student in a year they are not yet enrolled in (e.g. re-admission)."""
     from data_management.dto.student import EnrollmentInput
 
-    data = EnrollmentInput(academic_year_id=academic_year_id, student_class=student_class, section=section,
-                           roll_no=roll_no)
+    data = EnrollmentInput(
+        academic_year_id=academic_year_id, student_class=student_class, section=section, roll_no=roll_no
+    )
     with session_scope() as session:
         student = _get_student(session, student_id)
         year = session.get(AcademicYear, academic_year_id)
@@ -201,13 +230,21 @@ def enroll_existing_student(student_id: int, academic_year_id: int, student_clas
         if repo.enrollment_for(session, student_id, academic_year_id):
             raise BusinessRuleError(f"{student.name} is already enrolled in {year.label}")
         _check_roll_no_free(session, year.id, data.student_class, data.section, data.roll_no)
-        enrollment = StudentEnrollment(student_id=student_id, academic_year_id=year.id,
-                                       student_class=data.student_class, section=data.section, roll_no=data.roll_no)
+        enrollment = StudentEnrollment(
+            student_id=student_id,
+            academic_year_id=year.id,
+            student_class=data.student_class,
+            section=data.section,
+            roll_no=data.roll_no,
+        )
         session.add(enrollment)
         session.flush()
         fee_service.assign_default_tuition(session, enrollment, student.category)
-        return next(EnrollmentRead(**row) for row in repo.enrollments_of(session, student_id)
-                    if row["enrollment_id"] == enrollment.id)
+        return next(
+            EnrollmentRead(**row)
+            for row in repo.enrollments_of(session, student_id)
+            if row["enrollment_id"] == enrollment.id
+        )
 
 
 def update_student(student_id: int, data: StudentUpdate) -> StudentProfile:
@@ -233,8 +270,9 @@ def reveal_identifier(student_id: int, revealed_by: str) -> str:
         identifier = session.get(Identifier, student.identifier_id) if student.identifier_id else None
         if identifier is None or not identifier.ciphertext:
             raise BusinessRuleError("Only the last 4 digits are stored for this student")
-        number = identifier_crypto.decrypt(identifier.ciphertext, identifier.nonce, student.id,
-                                           identifier.identifier_type)
+        number = identifier_crypto.decrypt(
+            identifier.ciphertext, identifier.nonce, student.id, identifier.identifier_type
+        )
     logger.info("Identifier of student %s revealed by %s", student_id, revealed_by)
     return number
 
@@ -242,8 +280,14 @@ def reveal_identifier(student_id: int, revealed_by: str) -> str:
 def update_enrollment(enrollment_id: int, data: EnrollmentUpdate) -> None:
     with session_scope() as session:
         enrollment = fee_service.get_enrollment(session, enrollment_id)
-        _check_roll_no_free(session, enrollment.academic_year_id, enrollment.student_class, data.section,
-                            data.roll_no, enrollment_id)
+        _check_roll_no_free(
+            session,
+            enrollment.academic_year_id,
+            enrollment.student_class,
+            data.section,
+            data.roll_no,
+            enrollment_id,
+        )
         enrollment.section = data.section
         enrollment.roll_no = data.roll_no
         session.add(enrollment)
@@ -281,8 +325,11 @@ def mark_left(student_id: int, data: StudentLeaving) -> dict:
         open_enrollments = repo.open_enrollments(session, student_id)
         reason = f"{data.status.replace('_', ' ').title()} on {data.date_of_leaving:%d %b %Y}"
         for enrollment in open_enrollments:
-            enrollment.outcome = (EnrollmentOutcome.PASSED_OUT.value if data.status == StudentStatus.PASSED_OUT.value
-                                  else EnrollmentOutcome.LEFT.value)
+            enrollment.outcome = (
+                EnrollmentOutcome.PASSED_OUT.value
+                if data.status == StudentStatus.PASSED_OUT.value
+                else EnrollmentOutcome.LEFT.value
+            )
             session.add(enrollment)
             outcome = fee_service.stop_annual_fees(session, enrollment.id, reason)
             result = {key: result[key] + outcome[key] for key in result}
@@ -318,8 +365,9 @@ def delete_student(student_id: int) -> None:
         logger.info("Deleted student %s", student_id)
 
 
-def auto_assign_roll_numbers(academic_year_id: int, student_class: str, section: str,
-                             only_missing: bool = True) -> int:
+def auto_assign_roll_numbers(
+    academic_year_id: int, student_class: str, section: str, only_missing: bool = True
+) -> int:
     """Alphabetical roll numbers. With only_missing, existing numbers are kept and new ones follow them."""
     with session_scope() as session:
         rows = repo.section_roster(session, academic_year_id, student_class, section)

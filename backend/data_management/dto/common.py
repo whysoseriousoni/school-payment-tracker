@@ -1,7 +1,7 @@
 """Base class and reusable validators for DTOs (input and output models)."""
+
 import re
 from datetime import date
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -20,26 +20,26 @@ def clean_name(value: str) -> str:
     return cleaned
 
 
-def blank_to_none(value: Optional[str]) -> Optional[str]:
+def blank_to_none(value: str | None) -> str | None:
     if value is None:
         return None
     value = value.strip()
     return value or None
 
 
-def not_in_future(value: Optional[date]) -> Optional[date]:
+def not_in_future(value: date | None) -> date | None:
     if value is not None and value > today_ist():
         raise ValueError("Date cannot be in the future")
     return value
 
 
-def one_of(value: Optional[str], allowed, field: str) -> Optional[str]:
+def one_of(value: str | None, allowed, field: str) -> str | None:
     if value is not None and value not in allowed:
         raise ValueError(f"{field} must be one of: {', '.join(map(str, allowed))}")
     return value
 
 
-def indian_mobile(value: Optional[str]) -> Optional[str]:
+def indian_mobile(value: str | None) -> str | None:
     value = blank_to_none(value)
     if value is None:
         return None

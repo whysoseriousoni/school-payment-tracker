@@ -6,7 +6,6 @@ Accounts created by the Streamlit version still hold bcrypt hashes: they keep
 working and are re-hashed to Argon2id at the next successful login, so the
 `app_user` table needs no change. Plain passwords are never stored or logged.
 """
-from typing import List, Optional
 
 import bcrypt
 from argon2 import PasswordHasher
@@ -50,7 +49,7 @@ def needs_first_admin() -> bool:
         return repo.active_admin(session) is None
 
 
-def authenticate(username: str, password: str) -> Optional[UserRead]:
+def authenticate(username: str, password: str) -> UserRead | None:
     with session_scope() as session:
         user = repo.by_username(session, username or "")
         if user is None or not user.is_active:
@@ -70,7 +69,7 @@ def authenticate(username: str, password: str) -> Optional[UserRead]:
         return UserRead.model_validate(user)
 
 
-def get_account(user_id: int) -> Optional[AppUser]:
+def get_account(user_id: int) -> AppUser | None:
     with session_scope() as session:
         return session.get(AppUser, user_id)
 
@@ -94,7 +93,7 @@ def create_first_admin(data: UserCreate) -> UserRead:
     return create_user(data)
 
 
-def list_users() -> List[UserRead]:
+def list_users() -> list[UserRead]:
     with session_scope() as session:
         return [UserRead.model_validate(user) for user in repo.list_all(session)]
 
@@ -115,8 +114,8 @@ def set_active(user_id: int, active: bool, acting_user_id: int) -> None:
             raise NotFoundError("User not found")
         if user_id == acting_user_id and not active:
             raise BusinessRuleError("You cannot deactivate your own account")
-        if not active and user.role == UserRole.ADMIN.value:
-            if repo.active_admin(session, excluding_id=user_id) is None:
-                raise BusinessRuleError("At least one active administrator is required")
+        last_admin = user.role == UserRole.ADMIN.value and not active
+        if last_admin and repo.active_admin(session, excluding_id=user_id) is None:
+            raise BusinessRuleError("At least one active administrator is required")
         user.is_active = active
         session.add(user)

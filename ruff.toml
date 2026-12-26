@@ -1,0 +1,16 @@
+# Python lint and format rules: python scripts/lint.py
+line-length = 110
+target-version = "py310"
+src = ["backend"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = [
+    "UP042", # `str, Enum` is what the database models expect
+    "E501",  # the formatter wraps code; only long SQL, HTML and messages are left
+    "E712",  # `column == True` is how SQLAlchemy builds the SQL condition
+]
+
+[lint.flake8-bugbear]
+# FastAPI declares dependencies as argument defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form"]

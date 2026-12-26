@@ -1,5 +1,3 @@
-from typing import List, Optional
-
 from sqlalchemy import delete, text
 from sqlmodel import Session, select
 
@@ -48,17 +46,19 @@ SELECT e.id AS enrollment_id, e.academic_year_id, y.label AS academic_year_label
 """
 
 
-def search(session: Session, criteria: StudentSearch) -> List[dict]:
+def search(session: Session, criteria: StudentSearch) -> list[dict]:
     params = criteria.model_dump()
     params["year_id"] = params.pop("academic_year_id")
     return [dict(row) for row in session.execute(text(_SEARCH_SQL), params).mappings()]
 
 
-def enrollments_of(session: Session, student_id: int) -> List[dict]:
-    return [dict(row) for row in session.execute(text(_ENROLLMENTS_SQL), {"student_id": student_id}).mappings()]
+def enrollments_of(session: Session, student_id: int) -> list[dict]:
+    return [
+        dict(row) for row in session.execute(text(_ENROLLMENTS_SQL), {"student_id": student_id}).mappings()
+    ]
 
 
-def enrollment_for(session: Session, student_id: int, academic_year_id: int) -> Optional[StudentEnrollment]:
+def enrollment_for(session: Session, student_id: int, academic_year_id: int) -> StudentEnrollment | None:
     return session.exec(
         select(StudentEnrollment).where(
             StudentEnrollment.student_id == student_id, StudentEnrollment.academic_year_id == academic_year_id
@@ -66,7 +66,7 @@ def enrollment_for(session: Session, student_id: int, academic_year_id: int) -> 
     ).first()
 
 
-def guardian_links_of(session: Session, student_id: int) -> List[dict]:
+def guardian_links_of(session: Session, student_id: int) -> list[dict]:
     rows = session.exec(
         select(StudentGuardian, Guardian)
         .join(Guardian, Guardian.id == StudentGuardian.guardian_id)
@@ -74,91 +74,129 @@ def guardian_links_of(session: Session, student_id: int) -> List[dict]:
         .order_by(StudentGuardian.is_primary.desc(), Guardian.name)
     ).all()
     return [
-        {"link_id": link.id, "guardian_id": guardian.id, "name": guardian.name,
-         "mobile_number": guardian.mobile_number, "relation_type": link.relation_type, "is_primary": link.is_primary}
+        {
+            "link_id": link.id,
+            "guardian_id": guardian.id,
+            "name": guardian.name,
+            "mobile_number": guardian.mobile_number,
+            "relation_type": link.relation_type,
+            "is_primary": link.is_primary,
+        }
         for link, guardian in rows
     ]
 
 
 def has_payments(session: Session, student_id: int) -> bool:
-    return session.execute(
-        text("SELECT 1 FROM payment WHERE student_id = :id LIMIT 1"), {"id": student_id}
-    ).first() is not None
+    return (
+        session.execute(
+            text("SELECT 1 FROM payment WHERE student_id = :id LIMIT 1"), {"id": student_id}
+        ).first()
+        is not None
+    )
 
 
 def next_admission_number(session: Session, year_label: str) -> str:
     """ADM/2026-27/0001 style; continues after the highest number used this year."""
     prefix = f"ADM/{year_label}/"
     row = session.execute(
-        text("SELECT MAX(CAST(substr(admission_no, :start) AS INTEGER)) FROM student WHERE admission_no LIKE :pattern"),
+        text(
+            "SELECT MAX(CAST(substr(admission_no, :start) AS INTEGER)) FROM student WHERE admission_no LIKE :pattern"
+        ),
         {"start": len(prefix) + 1, "pattern": prefix + "%"},
     ).first()
     return f"{prefix}{(row[0] or 0) + 1:04d}"
 
 
-def by_admission_no(session: Session, admission_no: str) -> Optional[Student]:
+def by_admission_no(session: Session, admission_no: str) -> Student | None:
     return session.exec(select(Student).where(Student.admission_no == admission_no)).first()
 
 
-def by_identifier(session: Session, identifier_id: int) -> Optional[Student]:
+def by_identifier(session: Session, identifier_id: int) -> Student | None:
     return session.exec(select(Student).where(Student.identifier_id == identifier_id)).first()
 
 
-def identifier_by_fingerprint(session: Session, fingerprint: str) -> Optional[Identifier]:
+def identifier_by_fingerprint(session: Session, fingerprint: str) -> Identifier | None:
     return session.exec(select(Identifier).where(Identifier.fingerprint == fingerprint)).first()
 
 
-def roll_number_holder(session: Session, academic_year_id: int, student_class: str, section: str,
-                       roll_no: int) -> Optional[StudentEnrollment]:
-    return session.exec(select(StudentEnrollment).where(
-        StudentEnrollment.academic_year_id == academic_year_id, StudentEnrollment.student_class == student_class,
-        StudentEnrollment.section == section, StudentEnrollment.roll_no == roll_no)).first()
+def roll_number_holder(
+    session: Session, academic_year_id: int, student_class: str, section: str, roll_no: int
+) -> StudentEnrollment | None:
+    return session.exec(
+        select(StudentEnrollment).where(
+            StudentEnrollment.academic_year_id == academic_year_id,
+            StudentEnrollment.student_class == student_class,
+            StudentEnrollment.section == section,
+            StudentEnrollment.roll_no == roll_no,
+        )
+    ).first()
 
 
-def all_enrollments(session: Session, student_id: int) -> List[StudentEnrollment]:
+def all_enrollments(session: Session, student_id: int) -> list[StudentEnrollment]:
     return list(session.exec(select(StudentEnrollment).where(StudentEnrollment.student_id == student_id)))
 
 
-def open_enrollments(session: Session, student_id: int) -> List[StudentEnrollment]:
-    return list(session.exec(select(StudentEnrollment).where(
-        StudentEnrollment.student_id == student_id, StudentEnrollment.outcome.is_(None))))
+def open_enrollments(session: Session, student_id: int) -> list[StudentEnrollment]:
+    return list(
+        session.exec(
+            select(StudentEnrollment).where(
+                StudentEnrollment.student_id == student_id, StudentEnrollment.outcome.is_(None)
+            )
+        )
+    )
 
 
-def latest_enrollment(session: Session, student_id: int) -> Optional[StudentEnrollment]:
-    return session.exec(select(StudentEnrollment)
-                        .join(AcademicYear, AcademicYear.id == StudentEnrollment.academic_year_id)
-                        .where(StudentEnrollment.student_id == student_id)
-                        .order_by(AcademicYear.start_date.desc())).first()
+def latest_enrollment(session: Session, student_id: int) -> StudentEnrollment | None:
+    return session.exec(
+        select(StudentEnrollment)
+        .join(AcademicYear, AcademicYear.id == StudentEnrollment.academic_year_id)
+        .where(StudentEnrollment.student_id == student_id)
+        .order_by(AcademicYear.start_date.desc())
+    ).first()
 
 
 def section_roster(session: Session, academic_year_id: int, student_class: str, section: str) -> list:
     """(enrollment, student) of the active students of a section, alphabetically."""
     return session.exec(
-        select(StudentEnrollment, Student).join(Student, Student.id == StudentEnrollment.student_id)
-        .where(StudentEnrollment.academic_year_id == academic_year_id,
-               StudentEnrollment.student_class == student_class, StudentEnrollment.section == section,
-               Student.status == StudentStatus.ACTIVE.value)
+        select(StudentEnrollment, Student)
+        .join(Student, Student.id == StudentEnrollment.student_id)
+        .where(
+            StudentEnrollment.academic_year_id == academic_year_id,
+            StudentEnrollment.student_class == student_class,
+            StudentEnrollment.section == section,
+            Student.status == StudentStatus.ACTIVE.value,
+        )
         .order_by(Student.name)
     ).all()
 
 
-def active_enrollments(session: Session, academic_year_id: int, student_class: Optional[str] = None) -> list:
+def active_enrollments(session: Session, academic_year_id: int, student_class: str | None = None) -> list:
     """(enrollment, student) for every active student of a term."""
-    query = (select(StudentEnrollment, Student).join(Student, Student.id == StudentEnrollment.student_id)
-             .where(StudentEnrollment.academic_year_id == academic_year_id,
-                    Student.status == StudentStatus.ACTIVE.value))
+    query = (
+        select(StudentEnrollment, Student)
+        .join(Student, Student.id == StudentEnrollment.student_id)
+        .where(
+            StudentEnrollment.academic_year_id == academic_year_id,
+            Student.status == StudentStatus.ACTIVE.value,
+        )
+    )
     if student_class:
         query = query.where(StudentEnrollment.student_class == student_class)
     return session.exec(query).all()
 
 
-def promotion_candidates(session: Session, academic_year_id: int, student_class: str,
-                         section: Optional[str] = None) -> list:
+def promotion_candidates(
+    session: Session, academic_year_id: int, student_class: str, section: str | None = None
+) -> list:
     query = (
-        select(StudentEnrollment, Student).join(Student, Student.id == StudentEnrollment.student_id)
-        .where(StudentEnrollment.academic_year_id == academic_year_id,
-               StudentEnrollment.student_class == student_class,
-               StudentEnrollment.outcome.is_(None), Student.status == StudentStatus.ACTIVE.value)
+        select(StudentEnrollment, Student)
+        .join(Student, Student.id == StudentEnrollment.student_id)
+        .where(
+            StudentEnrollment.academic_year_id == academic_year_id,
+            StudentEnrollment.student_class == student_class,
+            StudentEnrollment.outcome.is_(None),
+            Student.status == StudentStatus.ACTIVE.value,
+        )
         .order_by(StudentEnrollment.section, StudentEnrollment.roll_no, Student.name)
     )
     if section:

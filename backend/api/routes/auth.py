@@ -37,7 +37,8 @@ def status(user=Depends(security.optional_user)):
 @router.post("/setup")
 def first_admin(data: Credentials, response: Response) -> UserRead:
     user = auth_service.create_first_admin(
-        UserCreate(username=data.username, password=data.password, role=UserRole.ADMIN.value))
+        UserCreate(username=data.username, password=data.password, role=UserRole.ADMIN.value)
+    )
     security.start_session(response, user.id)
     return user
 
@@ -61,7 +62,9 @@ def logout(request: Request, response: Response):
 
 
 @router.post("/password")
-def change_password(data: OwnPasswordChange, response: Response, user: UserRead = Depends(security.current_user)):
+def change_password(
+    data: OwnPasswordChange, response: Response, user: UserRead = Depends(security.current_user)
+):
     key = f"password|{user.id}"
     security.check_throttle(key)
     ok = auth_service.authenticate(user.username, data.current_password) is not None
@@ -77,6 +80,7 @@ def change_password(data: OwnPasswordChange, response: Response, user: UserRead 
 # To implement: redirect to Google in `google_login` (OpenID Connect, with `state` and `nonce`), then in
 # `google_callback` verify the ID token, check GOOGLE_ALLOWED_DOMAIN, map the verified e-mail to an existing
 # active `app_user` (never create accounts automatically) and call `security.start_session`.
+
 
 def _not_implemented():
     raise HTTPException(501, "Google sign-in is not implemented yet.")

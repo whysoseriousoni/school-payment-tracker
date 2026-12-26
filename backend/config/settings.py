@@ -5,6 +5,7 @@ Every path is resolved from the project root, so the app behaves the same no
 matter which folder it is launched from. Paths can be overridden with
 environment variables (useful for tests, Docker volumes, or a second install).
 """
+
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo

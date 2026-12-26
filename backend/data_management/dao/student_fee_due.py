@@ -1,5 +1,3 @@
-from typing import Optional
-
 from sqlmodel import Field
 
 from data_management.dao.base import TimestampMixin
@@ -14,10 +12,10 @@ class StudentFeeDue(TimestampMixin, table=True):
 
     __tablename__ = "student_fee_due"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     enrollment_id: int = Field(foreign_key="student_enrollment.id")
     fee_type: str
-    fee_plan_id: Optional[int] = Field(default=None, foreign_key="fee_plan.id")
-    description: Optional[str] = None
-    override_reason: Optional[str] = None
+    fee_plan_id: int | None = Field(default=None, foreign_key="fee_plan.id")
+    description: str | None = None
+    override_reason: str | None = None
     amount_due_paise: int

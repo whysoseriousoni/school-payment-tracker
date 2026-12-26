@@ -18,14 +18,32 @@ export default function Login({ auth, onDone }) {
         <h1>{setup ? "First-time setup" : "School Fee Tracker"}</h1>
         <p className="muted">{setup ? "Create the administrator account." : auth.school_name}</p>
         <Form onSubmit={submit}>
-          <Field label="Username" name="username" autoComplete="username" defaultValue={setup ? "admin" : ""} required autoFocus />
-          <Field label={setup ? "Password (8+ characters, letters and numbers)" : "Password"} name="password"
-            type="password" autoComplete={setup ? "new-password" : "current-password"} required />
-          {setup && <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />}
+          <Field
+            label="Username"
+            name="username"
+            autoComplete="username"
+            defaultValue={setup ? "admin" : ""}
+            required
+            autoFocus
+          />
+          <Field
+            label={setup ? "Password (8+ characters, letters and numbers)" : "Password"}
+            name="password"
+            type="password"
+            autoComplete={setup ? "new-password" : "current-password"}
+            required
+          />
+          {setup && (
+            <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />
+          )}
           <button className="primary">{setup ? "Create administrator" : "Log in"}</button>
           {!setup && (
-            <button type="button" disabled={!auth.google.available} title="Not available yet"
-              onClick={() => window.location.assign("/api/auth/google/login")}>
+            <button
+              type="button"
+              disabled={!auth.google.available}
+              title="Not available yet"
+              onClick={() => window.location.assign("/api/auth/google/login")}
+            >
               Sign in with Google (coming soon)
             </button>
           )}

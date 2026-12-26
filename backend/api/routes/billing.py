@@ -1,7 +1,7 @@
 """A student's ledger, one-off fees, annual fee assignment and receipts."""
+
 import threading
 from datetime import date
-from typing import Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
@@ -21,7 +21,7 @@ from statics import RECEIPT_SOFT_LIMIT, FeeType
 router = APIRouter(tags=["billing"], dependencies=[Depends(current_user)])
 
 # A double click or a retried request must not create a second receipt.
-_issued: Dict[Tuple[int, str], Tuple[str, int]] = {}
+_issued: dict[tuple[int, str], tuple[str, int]] = {}
 _issue_lock = threading.Lock()
 
 
@@ -35,11 +35,18 @@ class VoidReason(DTO):
 
 def _due(due, status) -> dict:
     if due.is_annual:
-        overdue = fee_rules.overdue_amount(due.amount_due_paise, due.amount_paid_paise, status["expected_percent"])
+        overdue = fee_rules.overdue_amount(
+            due.amount_due_paise, due.amount_paid_paise, status["expected_percent"]
+        )
     else:
         overdue = due.balance_paise if due.created_on <= status["as_of"] else 0
-    return {**due.model_dump(), "label": due.label, "status": due.status, "is_annual": due.is_annual,
-            "overdue_paise": overdue}
+    return {
+        **due.model_dump(),
+        "label": due.label,
+        "status": due.status,
+        "is_annual": due.is_annual,
+        "overdue_paise": overdue,
+    }
 
 
 @router.get("/enrollments/{enrollment_id}/billing")
@@ -89,8 +96,12 @@ def remove_due(enrollment_id: int, fee_due_id: int, user: UserRead = Depends(cur
 
 
 @router.get("/payments")
-def payments(receipt_no: Optional[str] = None, date_from: Optional[date] = None, date_to: Optional[date] = None,
-             limit: int = 1000):
+def payments(
+    receipt_no: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 1000,
+):
     if receipt_no and receipt_no.strip():
         found = payment_service.find_by_receipt_no(receipt_no)
         return [found] if found else []

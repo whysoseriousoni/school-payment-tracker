@@ -1,4 +1,5 @@
 """Shared base classes for table models."""
+
 from pydantic import NaiveDatetime
 from sqlmodel import Field, SQLModel
 

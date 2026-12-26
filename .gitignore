@@ -18,6 +18,5 @@ frontend/node_modules/
 frontend/dist/
 frontend/dist.new/
 frontend/dist.old/
-host-backups/
 school-ca.crt
 deploy/app.env

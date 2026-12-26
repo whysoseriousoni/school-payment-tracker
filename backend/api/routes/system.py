@@ -1,12 +1,13 @@
 """On-demand application update from GitHub (administrators)."""
+
 from fastapi import APIRouter, Depends, HTTPException
 
+import updater
 from api.security import admin_user, check_throttle, current_user, record_login
 from backup_and_restore import service as backups
 from data_management.dto.common import DTO
 from data_management.dto.user import UserRead
 from data_management.services import auth_service
-import updater
 
 router = APIRouter(prefix="/system", tags=["system"])
 

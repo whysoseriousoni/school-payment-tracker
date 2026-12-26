@@ -5,11 +5,12 @@ The schema is owned by the migrations in `data_management/migrations`, never
 by `SQLModel.metadata.create_all()`. This module has no web dependency so it
 can be used from scripts, schedulers and tests.
 """
+
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
-from typing import Iterator, Optional, Union
 
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -21,7 +22,7 @@ from helper.logger import get_logger
 
 logger = get_logger(__name__)
 
-PathLike = Union[str, Path]
+PathLike = str | Path
 
 
 def apply_connection_pragmas(dbapi_connection: sqlite3.Connection) -> None:
@@ -35,7 +36,7 @@ def apply_connection_pragmas(dbapi_connection: sqlite3.Connection) -> None:
 _engines_created: set = set()
 
 
-@lru_cache(maxsize=None)
+@cache
 def _engine_for(db_path: str) -> Engine:
     _engines_created.add(db_path)
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +61,7 @@ def get_database_path() -> Path:
     return _active_db_path
 
 
-def get_engine(db_path: Optional[PathLike] = None) -> Engine:
+def get_engine(db_path: PathLike | None = None) -> Engine:
     """One shared engine per database file (cached for the process lifetime)."""
     return _engine_for(str(Path(db_path or _active_db_path).resolve()))
 
@@ -76,7 +77,7 @@ def _engine_cache_keys():
 
 
 @contextmanager
-def session_scope(db_path: Optional[PathLike] = None) -> Iterator[Session]:
+def session_scope(db_path: PathLike | None = None) -> Iterator[Session]:
     """Transactional session: commits on success, rolls back and re-raises on error."""
     session = Session(get_engine(db_path), expire_on_commit=False)
     try:
@@ -92,8 +93,8 @@ def session_scope(db_path: Optional[PathLike] = None) -> Iterator[Session]:
 
 def backup_database(
     label: str = "manual",
-    destination_dir: Optional[PathLike] = None,
-    db_path: Optional[PathLike] = None,
+    destination_dir: PathLike | None = None,
+    db_path: PathLike | None = None,
 ) -> Path:
     """
     Consistent snapshot of the live database using SQLite's online backup API

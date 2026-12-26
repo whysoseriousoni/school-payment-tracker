@@ -1,5 +1,4 @@
 from datetime import date
-from typing import Optional
 
 from sqlmodel import Field
 
@@ -11,7 +10,7 @@ class AcademicYear(TimestampMixin, table=True):
 
     __tablename__ = "academic_year"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     label: str = Field(unique=True)
     start_date: date
     end_date: date

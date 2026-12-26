@@ -10,12 +10,17 @@ from helper.school_calendar import (
     fee_months,
     next_class,
 )
-from statics import CLASSES, ONE_OFF_FEE_TYPES, ANNUAL_FEE_TYPES, FeeType
+from statics import ANNUAL_FEE_TYPES, CLASSES, ONE_OFF_FEE_TYPES, FeeType
 
 
 @pytest.mark.parametrize(
     "on_date, expected",
-    [(date(2026, 6, 1), 2026), (date(2026, 5, 31), 2025), (date(2027, 3, 15), 2026), (date(2026, 12, 31), 2026)],
+    [
+        (date(2026, 6, 1), 2026),
+        (date(2026, 5, 31), 2025),
+        (date(2027, 3, 15), 2026),
+        (date(2026, 12, 31), 2026),
+    ],
 )
 def test_academic_year_start_for(on_date, expected):
     assert academic_year_start_for(on_date) == expected

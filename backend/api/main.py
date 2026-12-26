@@ -1,7 +1,7 @@
 """
 FastAPI application. Start it with `python run.py` (HTTPS).
 """
-import json
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
-from api.routes import admin, auth, billing, dashboard, fees, students, system
+from api.routes import admin, auth, billing, dashboard, fees, ocr, students, system
 from backup_and_restore.scheduler import start_backup_scheduler
 from config import settings
 from data_management.migrations.runner import run_pending_migrations
@@ -91,7 +91,7 @@ async def unexpected(request: Request, error: Exception):
     return _error(500, "Something went wrong. The details were written to the log file; please try again.")
 
 
-for module in (auth, students, billing, fees, dashboard, admin, system):
+for module in (auth, students, billing, fees, dashboard, admin, ocr, system):
     app.include_router(module.router, prefix="/api")
 
 

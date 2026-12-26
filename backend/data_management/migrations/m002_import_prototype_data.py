@@ -15,11 +15,11 @@ Rules applied:
 Constants are frozen here on purpose: later changes to statics.py must not
 change what this historical migration does.
 """
+
 import json
 import re
 import sqlite3
 from datetime import date, datetime
-from typing import Dict, List, Optional, Tuple
 
 from config.settings import RECEIPT_PREFIX
 from data_management.migrations.runner import LogFn, MigrationError
@@ -56,11 +56,18 @@ _DT_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
 
 # ---------- small parsing helpers ----------
 
-def _parse_datetime(value: object) -> Optional[datetime]:
+
+def _parse_datetime(value: object) -> datetime | None:
     if value in (None, ""):
         return None
     text = str(value).strip()
-    for pattern in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+    for pattern in (
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S.%f",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d",
+    ):
         try:
             return datetime.strptime(text[:26], pattern)
         except ValueError:
@@ -68,12 +75,12 @@ def _parse_datetime(value: object) -> Optional[datetime]:
     return None
 
 
-def _parse_date(value: object) -> Optional[date]:
+def _parse_date(value: object) -> date | None:
     parsed = _parse_datetime(value)
     return parsed.date() if parsed else None
 
 
-def _date_text(value: Optional[date]) -> Optional[str]:
+def _date_text(value: date | None) -> str | None:
     return value.isoformat() if value else None
 
 
@@ -82,7 +89,7 @@ def _stamp(value: object, fallback: str) -> str:
     return parsed.strftime(_DT_FORMAT) if parsed else fallback
 
 
-def _clean(value: object) -> Optional[str]:
+def _clean(value: object) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
@@ -90,12 +97,13 @@ def _clean(value: object) -> Optional[str]:
 
 
 def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
-    ).fetchone() is not None
+    return (
+        conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+        is not None
+    )
 
 
-def _rows(conn: sqlite3.Connection, table: str, order_by: str = "ID") -> List[sqlite3.Row]:
+def _rows(conn: sqlite3.Connection, table: str, order_by: str = "ID") -> list[sqlite3.Row]:
     if not _table_exists(conn, table):
         return []
     return conn.execute(f'SELECT * FROM "{table}" ORDER BY {order_by}').fetchall()
@@ -103,23 +111,32 @@ def _rows(conn: sqlite3.Connection, table: str, order_by: str = "ID") -> List[sq
 
 # ---------- migration steps ----------
 
-def _create_academic_years(conn, year_starts, current_start, stamp, log) -> Dict[int, int]:
+
+def _create_academic_years(conn, year_starts, current_start, stamp, log) -> dict[int, int]:
     year_ids = {}
     for start_year in sorted(year_starts):
         start, end = academic_year_bounds(start_year)
         cursor = conn.execute(
             "INSERT INTO academic_year (label, start_date, end_date, is_current, inserted_on, updated_on)"
             " VALUES (?, ?, ?, ?, ?, ?)",
-            (academic_year_label(start_year), start.isoformat(), end.isoformat(),
-             int(start_year == current_start), stamp, stamp),
+            (
+                academic_year_label(start_year),
+                start.isoformat(),
+                end.isoformat(),
+                int(start_year == current_start),
+                stamp,
+                stamp,
+            ),
         )
         year_ids[start_year] = cursor.lastrowid
-        log(f"Created academic year {academic_year_label(start_year)}"
-            + (" (current)" if start_year == current_start else ""))
+        log(
+            f"Created academic year {academic_year_label(start_year)}"
+            + (" (current)" if start_year == current_start else "")
+        )
     return year_ids
 
 
-def _import_students(conn, legacy_students, stamp, log) -> Dict[int, Optional[str]]:
+def _import_students(conn, legacy_students, stamp, log) -> dict[int, str | None]:
     """Returns {student_id: current_class or None when the class is unusable}."""
     current_classes = {}
     for row in legacy_students:
@@ -214,13 +231,20 @@ def _import_guardians(conn, legacy_guardians, student_ids, stamp, log) -> None:
             conn.execute(
                 "INSERT INTO student_guardian (student_id, guardian_id, relation_type, is_primary,"
                 " inserted_on, updated_on) VALUES (?, ?, ?, ?, ?, ?)",
-                (student_id, guardian_id, _clean(row["RELATION_TYPE"]) or DEFAULT_RELATION, is_primary, stamp, stamp),
+                (
+                    student_id,
+                    guardian_id,
+                    _clean(row["RELATION_TYPE"]) or DEFAULT_RELATION,
+                    is_primary,
+                    stamp,
+                    stamp,
+                ),
             )
             has_primary.add(student_id)
     log(f"Imported {len(legacy_guardians)} guardians with student links")
 
 
-def _import_fee_structures(conn, legacy_fees, year_ids, stamp, log) -> Dict[Tuple[int, str], int]:
+def _import_fee_structures(conn, legacy_fees, year_ids, stamp, log) -> dict[tuple[int, str], int]:
     """Returns {(year_start, class): monthly tuition paise} for active structures."""
     monthly_tuition = {}
     for row in legacy_fees:
@@ -238,35 +262,48 @@ def _import_fee_structures(conn, legacy_fees, year_ids, stamp, log) -> Dict[Tupl
         annual_paise = rupees_to_paise(row["AMOUNT_TO_PAY"] or 0)
         monthly_paise, remainder = divmod(annual_paise, 12)
         if remainder:
-            log(f"Fee structure class {student_class}: {format_inr(annual_paise)} is not divisible by 12; "
-                f"monthly set to {format_inr(monthly_paise)}")
+            log(
+                f"Fee structure class {student_class}: {format_inr(annual_paise)} is not divisible by 12; "
+                f"monthly set to {format_inr(monthly_paise)}"
+            )
         is_active = int(bool(row["IS_ACTIVE"]))
         conn.execute(
             "INSERT INTO fee_structure (academic_year_id, student_class, fee_type, monthly_amount_paise,"
             " is_active, inserted_on, updated_on) VALUES (?, ?, 'TUITION', ?, ?, ?, ?)",
-            (year_ids[year_start], student_class, monthly_paise, is_active,
-             _stamp(row["INSERTED_ON"], stamp), _stamp(row["UPDATED_ON"], stamp)),
+            (
+                year_ids[year_start],
+                student_class,
+                monthly_paise,
+                is_active,
+                _stamp(row["INSERTED_ON"], stamp),
+                _stamp(row["UPDATED_ON"], stamp),
+            ),
         )
         if is_active:
             monthly_tuition[key] = monthly_paise
-        log(f"Fee structure {academic_year_label(year_start)} class {student_class}: "
-            f"tuition {format_inr(monthly_paise)} / month")
+        log(
+            f"Fee structure {academic_year_label(year_start)} class {student_class}: "
+            f"tuition {format_inr(monthly_paise)} / month"
+        )
     return monthly_tuition
 
 
-def _per_student_tuition_overrides(legacy_annual_fees) -> Dict[Tuple[int, int], int]:
+def _per_student_tuition_overrides(legacy_annual_fees) -> dict[tuple[int, int], int]:
     """{(student_id, year_start): monthly paise} from the prototype student_annual_fee table."""
     overrides = {}
     for row in legacy_annual_fees:
         start = _parse_date(row["PAYMENT_START_DATE"])
         if start is None or row["FEE_AMOUNT"] is None or row["STUDENT_ID"] is None:
             continue
-        overrides[(int(row["STUDENT_ID"]), academic_year_start_for(start))] = rupees_to_paise(row["FEE_AMOUNT"]) // 12
+        overrides[(int(row["STUDENT_ID"]), academic_year_start_for(start))] = (
+            rupees_to_paise(row["FEE_AMOUNT"]) // 12
+        )
     return overrides
 
 
-def _create_enrollments_and_dues(conn, needed, current_classes, bill_classes, year_ids,
-                                 monthly_tuition, overrides, stamp, log) -> Dict[Tuple[int, int], int]:
+def _create_enrollments_and_dues(
+    conn, needed, current_classes, bill_classes, year_ids, monthly_tuition, overrides, stamp, log
+) -> dict[tuple[int, int], int]:
     enrollment_ids = {}
     for student_id, year_start in sorted(needed):
         student_class = bill_classes.get((student_id, year_start)) or current_classes.get(student_id)
@@ -293,7 +330,9 @@ def _create_enrollments_and_dues(conn, needed, current_classes, bill_classes, ye
                 " inserted_on, updated_on) VALUES (?, 'TUITION', ?, NULL, ?, ?, ?)",
                 (enrollment_id, month.isoformat(), monthly, stamp, stamp),
             )
-    log(f"Created {len(enrollment_ids)} enrollments in section {DEFAULT_SECTION} (roll numbers to be assigned)")
+    log(
+        f"Created {len(enrollment_ids)} enrollments in section {DEFAULT_SECTION} (roll numbers to be assigned)"
+    )
     return enrollment_ids
 
 
@@ -315,8 +354,8 @@ def _allocate(conn, payment_id, fee_due_id, amount_paise) -> None:
 
 def _import_bills(conn, bills, enrollment_ids, year_ids, stamp, log) -> int:
     """Returns total paise imported."""
-    counters: Dict[int, int] = {}
-    paid_so_far: Dict[int, int] = {}  # fee_due_id -> allocated paise
+    counters: dict[int, int] = {}
+    paid_so_far: dict[int, int] = {}  # fee_due_id -> allocated paise
     total = 0
 
     for row, paid_on in bills:
@@ -346,10 +385,19 @@ def _import_bills(conn, bills, enrollment_ids, year_ids, stamp, log) -> int:
             " payment_notes, billing_name, notes, amount_in_words, collected_by, is_voided, inserted_on, updated_on)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
             (
-                receipt_no, student_id, enrollment_id, paid_on.isoformat(), amount,
-                _clean(row["PAYMENT_METHOD"]) or "CASH", _clean(row["PAYMENT_NOTES"]),
-                _clean(row["BILLING_NAME"]), _clean(row["NOTES"]), amount_in_words_inr(amount), IMPORTED_BY,
-                _stamp(row["INSERTED_ON"], stamp), _stamp(row["UPDATED_ON"], stamp),
+                receipt_no,
+                student_id,
+                enrollment_id,
+                paid_on.isoformat(),
+                amount,
+                _clean(row["PAYMENT_METHOD"]) or "CASH",
+                _clean(row["PAYMENT_NOTES"]),
+                _clean(row["BILLING_NAME"]),
+                _clean(row["NOTES"]),
+                amount_in_words_inr(amount),
+                IMPORTED_BY,
+                _stamp(row["INSERTED_ON"], stamp),
+                _stamp(row["UPDATED_ON"], stamp),
             ),
         )
         payment_id = cursor.lastrowid
@@ -378,7 +426,8 @@ def _import_bills(conn, bills, enrollment_ids, year_ids, stamp, log) -> int:
         if remaining > 0:
             description = (
                 f"Prototype {raw_type or 'tuition'} payment not covered by a fee structure"
-                if fee_type in RECURRING else (raw_type or fee_type.title())
+                if fee_type in RECURRING
+                else (raw_type or fee_type.title())
             )
             due_type = "CUSTOM" if fee_type in RECURRING else fee_type
             due_id = _insert_one_off_due(conn, enrollment_id, due_type, description, remaining, stamp)
@@ -451,10 +500,14 @@ def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
         conn, needed, current_classes, bill_classes, year_ids, monthly_tuition, overrides, stamp, log
     )
 
-    legacy_ciphertexts = [row for row in _rows(conn, "legacy_identifier_table") if row["IDENTIFIER_VALUE_AES"]]
+    legacy_ciphertexts = [
+        row for row in _rows(conn, "legacy_identifier_table") if row["IDENTIFIER_VALUE_AES"]
+    ]
     if legacy_ciphertexts:
-        log(f"{len(legacy_ciphertexts)} prototype encrypted identifiers were not imported "
-            "(unknown key/format); only last 4 digits were kept - re-enter full numbers")
+        log(
+            f"{len(legacy_ciphertexts)} prototype encrypted identifiers were not imported "
+            "(unknown key/format); only last 4 digits were kept - re-enter full numbers"
+        )
 
     imported_total = _import_bills(conn, bills, enrollment_ids, year_ids, stamp, log)
 

@@ -5,12 +5,12 @@ SQLite has no timezone-aware datetime type, so every timestamp is stored as
 naive Indian Standard Time. Always use these helpers instead of
 `datetime.now()` so stored values stay consistent (and tests can freeze time).
 """
+
 from datetime import date, datetime
-from typing import Optional
 
 from config.settings import TIMEZONE
 
-_frozen: Optional[datetime] = None
+_frozen: datetime | None = None
 
 
 def now_ist() -> datetime:
@@ -25,7 +25,7 @@ def today_ist() -> date:
     return now_ist().date()
 
 
-def freeze(moment: Optional[datetime]) -> None:
+def freeze(moment: datetime | None) -> None:
     """Tests only: pin the clock to `moment` (None restores the real clock)."""
     global _frozen
     _frozen = moment

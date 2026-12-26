@@ -3,8 +3,8 @@ School calendar rules: academic years (June -> May), fee months and class
 progression. Pure functions with no database access, so they are easy to test
 and reuse in services, migrations and reports.
 """
+
 from datetime import date
-from typing import List, Optional, Tuple
 
 from config.settings import ACADEMIC_YEAR_START_MONTH
 from statics import CLASSES
@@ -22,14 +22,14 @@ def academic_year_label(start_year: int) -> str:
     return f"{start_year}-{(start_year + 1) % 100:02d}"
 
 
-def academic_year_bounds(start_year: int) -> Tuple[date, date]:
+def academic_year_bounds(start_year: int) -> tuple[date, date]:
     """First and last day of the academic year that starts in `start_year`."""
     start = date(start_year, ACADEMIC_YEAR_START_MONTH, 1)
     next_start = date(start_year + 1, ACADEMIC_YEAR_START_MONTH, 1)
     return start, date.fromordinal(next_start.toordinal() - 1)
 
 
-def fee_months(start_year: int) -> List[date]:
+def fee_months(start_year: int) -> list[date]:
     """The 12 fee months of an academic year, as first-of-month dates (Jun -> May)."""
     months = []
     for offset in range(12):
@@ -43,7 +43,7 @@ def month_label(month: date) -> str:
     return month.strftime("%b %Y")
 
 
-def next_class(current_class: str) -> Optional[str]:
+def next_class(current_class: str) -> str | None:
     """Class a student is promoted to; None after the final class (passed out)."""
     if current_class not in CLASSES:
         raise ValueError(f"Unknown class: {current_class!r}")
@@ -53,6 +53,6 @@ def next_class(current_class: str) -> Optional[str]:
     return CLASSES[position + 1]
 
 
-def financial_year_bounds(start_year: int) -> Tuple[date, date]:
+def financial_year_bounds(start_year: int) -> tuple[date, date]:
     """Financial year April `start_year` -> March `start_year + 1`."""
     return date(start_year, 4, 1), date(start_year + 1, 3, 31)

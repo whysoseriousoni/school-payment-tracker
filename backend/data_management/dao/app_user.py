@@ -1,5 +1,3 @@
-from typing import Optional
-
 from pydantic import NaiveDatetime
 from sqlmodel import Field
 
@@ -11,9 +9,9 @@ class AppUser(TimestampMixin, table=True):
 
     __tablename__ = "app_user"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     username: str = Field(unique=True)
     password_hash: str
     role: str  # UserRole
     is_active: bool = Field(default=True)
-    last_login_on: Optional[NaiveDatetime] = None
+    last_login_on: NaiveDatetime | None = None

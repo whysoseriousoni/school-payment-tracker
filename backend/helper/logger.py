@@ -1,4 +1,5 @@
 """Application-wide logging: console + rotating file under LOG_DIR."""
+
 import logging
 from logging.handlers import RotatingFileHandler
 

@@ -1,8 +1,7 @@
 export const query = (params = {}) => {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params))
-    for (const item of [value].flat())
-      if (item !== undefined && item !== null && item !== "") search.append(key, item);
+    for (const item of [value].flat()) if (item !== undefined && item !== null && item !== "") search.append(key, item);
   const text = search.toString();
   return text ? `?${text}` : "";
 };
@@ -32,4 +31,8 @@ export const rupees = (paise) =>
 export const toPaise = (value) => Math.round(Number(value || 0) * 100);
 export const day = (value) =>
   value ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "-";
-export const titleCase = (text = "") => text.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+export const titleCase = (text = "") =>
+  text
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());

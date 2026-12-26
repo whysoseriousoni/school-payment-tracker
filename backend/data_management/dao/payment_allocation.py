@@ -1,5 +1,3 @@
-from typing import Optional
-
 from sqlmodel import Field
 
 from data_management.dao.base import TableBase
@@ -10,7 +8,7 @@ class PaymentAllocation(TableBase, table=True):
 
     __tablename__ = "payment_allocation"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     payment_id: int = Field(foreign_key="payment.id")
     fee_due_id: int = Field(foreign_key="student_fee_due.id")
     amount_paise: int

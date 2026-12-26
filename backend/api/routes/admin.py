@@ -1,5 +1,4 @@
 """Terms, school details, promotion, users, backup and restore."""
-from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -39,16 +38,22 @@ MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 def meta():
     """Fixed lists and terms used by the forms."""
     return {
-        "classes": CLASSES, "sections": SECTIONS, "categories": STUDENT_CATEGORY, "relations": GUARDIAN_TYPES,
-        "methods": PAYMENT_METHODS, "statuses": [s.value for s in StudentStatus],
+        "classes": CLASSES,
+        "sections": SECTIONS,
+        "categories": STUDENT_CATEGORY,
+        "relations": GUARDIAN_TYPES,
+        "methods": PAYMENT_METHODS,
+        "statuses": [s.value for s in StudentStatus],
         "fee_types": {t.value: label for t, label in FEE_TYPE_LABELS.items()},
         "one_off_fee_types": [t.value for t in ONE_OFF_FEE_TYPES],
-        "years": academic_year_service.list_years(), "today": today_ist(),
+        "years": academic_year_service.list_years(),
+        "today": today_ist(),
         "school": settings_service.get_settings(),
     }
 
 
 # ---------- terms and school ----------
+
 
 @admin.post("/years")
 def create_year(data: AcademicYearCreate):
@@ -62,7 +67,7 @@ def set_current(year_id: int):
 
 
 @admin.put("/school")
-def save_school(values: Dict[str, str]):
+def save_school(values: dict[str, str]):
     if set(values) - set(settings_service.DEFAULTS):
         raise HTTPException(422, "Unknown setting")
     settings_service.save_settings(values)
@@ -71,8 +76,9 @@ def save_school(values: Dict[str, str]):
 
 # ---------- promotion ----------
 
+
 @admin.get("/promotion")
-def candidates(from_year_id: int, student_class: str, section: Optional[str] = None):
+def candidates(from_year_id: int, student_class: str, section: str | None = None):
     return promotion_service.candidates(from_year_id, student_class, section or None)
 
 
@@ -82,6 +88,7 @@ def promote(request: PromotionRequest):
 
 
 # ---------- users ----------
+
 
 class NewPassword(DTO):
     new_password: str
@@ -115,6 +122,7 @@ def set_active(user_id: int, data: ActiveFlag, user: UserRead = Depends(admin_us
 
 # ---------- backup and restore ----------
 
+
 def _backup_path(name: str):
     item = next((b for b in backups.list_backups() if b.name == name), None)
     if item is None:  # only names that are really in the backup folder
@@ -123,15 +131,20 @@ def _backup_path(name: str):
 
 
 def _attachment(content: bytes, name: str, media_type: str = "application/octet-stream") -> Response:
-    return Response(content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return Response(
+        content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
 
 
 @admin.get("/backups")
 def list_backups():
     return {
-        "backups": [{"name": b.name, "size_kb": b.size_kb, "created": b.created} for b in backups.list_backups()[:15]],
+        "backups": [
+            {"name": b.name, "size_kb": b.size_kb, "created": b.created} for b in backups.list_backups()[:15]
+        ],
         "email_to": settings.BACKUP_EMAIL_TO if backups.email_configured() else None,
-        "interval_days": settings.AUTO_BACKUP_INTERVAL_DAYS, "keep": settings.AUTO_BACKUP_KEEP,
+        "interval_days": settings.AUTO_BACKUP_INTERVAL_DAYS,
+        "keep": settings.AUTO_BACKUP_KEEP,
     }
 
 
@@ -142,8 +155,11 @@ def create_backup():
 
 @admin.get("/backups/excel")
 def excel_backup():
-    return _attachment(backups.export_excel_backup(), f"school_backup_{now_ist():%Y%m%d_%H%M}.xlsx",
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return _attachment(
+        backups.export_excel_backup(),
+        f"school_backup_{now_ist():%Y%m%d_%H%M}.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @admin.get("/backups/{name}")
@@ -174,8 +190,11 @@ def restore(response: Response, confirm: str = Form(), file: UploadFile = File()
 @admin.get("/key")
 def key_info():
     path = identifier_crypto.key_path()
-    return {"path": str(path), "exists": path.exists(),
-            "key_id": identifier_crypto.key_fingerprint() if path.exists() else None}
+    return {
+        "path": str(path),
+        "exists": path.exists(),
+        "key_id": identifier_crypto.key_fingerprint() if path.exists() else None,
+    }
 
 
 @admin.get("/key/download")

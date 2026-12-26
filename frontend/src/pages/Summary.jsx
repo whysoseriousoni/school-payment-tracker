@@ -1,6 +1,20 @@
 import { useState } from "react";
 import { day, query, rupees } from "../api";
-import { Card, Chart, DataTable, Field, Note, Page, Pick, Stats, Tabs, TermPick, useApp, useCurrentTerm, useLoad } from "../ui";
+import {
+  Card,
+  Chart,
+  DataTable,
+  Field,
+  Note,
+  Page,
+  Pick,
+  Stats,
+  Tabs,
+  TermPick,
+  useApp,
+  useCurrentTerm,
+  useLoad,
+} from "../ui";
 
 const column = (data, name) => data.rows.map((row) => row[data.columns.indexOf(name)] || 0);
 
@@ -11,7 +25,11 @@ function Trends({ params }) {
   return (
     <>
       <Card title="Collected so far vs expected by the milestones">
-        <Chart line labels={months} series={["Collected so far", "Expected by month end"].map((n) => [n, column(data, n)])} />
+        <Chart
+          line
+          labels={months}
+          series={["Collected so far", "Expected by month end"].map((n) => [n, column(data, n)])}
+        />
       </Card>
       <Card title="Money collected each month">
         <Chart labels={months} series={[["Collected in month", column(data, "Collected in month")]]} />
@@ -24,7 +42,13 @@ function NotPaid({ params }) {
   const { data } = useLoad(`/dashboard/defaulters${params}`);
   return (
     <Card title={data ? `${data.rows.length} students behind schedule` : "Students behind schedule"}>
-      {data?.rows.length > 0 && <p><a className="button" href={`/api/dashboard/defaulters.xlsx${params}`} download>Download as Excel</a></p>}
+      {data?.rows.length > 0 && (
+        <p>
+          <a className="button" href={`/api/dashboard/defaulters.xlsx${params}`} download>
+            Download as Excel
+          </a>
+        </p>
+      )}
       <DataTable data={data} empty="Nobody has overdue fees for this selection." />
     </Card>
   );
@@ -37,12 +61,18 @@ function Breakdowns({ params }) {
   return (
     <>
       <Card title="By class">
-        {classes.rows.length > 0 && <Chart labels={column(classes, "Class")} series={["Paid", "Overdue"].map((n) => [n, column(classes, n)])} />}
+        {classes.rows.length > 0 && (
+          <Chart labels={column(classes, "Class")} series={["Paid", "Overdue"].map((n) => [n, column(classes, n)])} />
+        )}
         <DataTable data={classes} empty="No data." />
       </Card>
       <div className="cols">
-        <Card title="By payment mode"><DataTable data={methods} empty="No data." /></Card>
-        <Card title="By category"><DataTable data={categories} empty="No data." /></Card>
+        <Card title="By payment mode">
+          <DataTable data={methods} empty="No data." />
+        </Card>
+        <Card title="By category">
+          <DataTable data={categories} empty="No data." />
+        </Card>
       </div>
     </>
   );
@@ -94,27 +124,72 @@ export default function Summary() {
   const clamped = [year?.start_date, meta.today, year?.end_date].sort()[1];
 
   return (
-    <Page title="Summary" hint="Fees are paid in instalments; a student is overdue when behind the term's payment milestones.">
+    <Page
+      title="Summary"
+      hint="Fees are paid in instalments; a student is overdue when behind the term's payment milestones."
+    >
       <div className="grid filters">
-        <TermPick value={term} onChange={(v) => { setTerm(v); setPicked({ ...picked, as_of: "" }); }} />
-        <Pick label="Class" value={picked.student_class} onChange={set("student_class")} options={meta.classes} blank="All" />
+        <TermPick
+          value={term}
+          onChange={(v) => {
+            setTerm(v);
+            setPicked({ ...picked, as_of: "" });
+          }}
+        />
+        <Pick
+          label="Class"
+          value={picked.student_class}
+          onChange={set("student_class")}
+          options={meta.classes}
+          blank="All"
+        />
         <Pick label="Section" value={picked.section} onChange={set("section")} options={meta.sections} blank="All" />
-        <Pick label="Category" value={picked.category} onChange={set("category")} options={meta.categories} blank="All" />
-        <Field label="Status as of" type="date" min={year?.start_date} max={year?.end_date} value={picked.as_of || clamped}
-          onChange={(e) => set("as_of")(e.target.value)} />
+        <Pick
+          label="Category"
+          value={picked.category}
+          onChange={set("category")}
+          options={meta.categories}
+          blank="All"
+        />
+        <Field
+          label="Status as of"
+          type="date"
+          min={year?.start_date}
+          max={year?.end_date}
+          value={picked.as_of || clamped}
+          onChange={(e) => set("as_of")(e.target.value)}
+        />
       </div>
       {s && (
         <>
-          <p className="muted">As of {day(s.as_of)}, {s.expected_percent}% of annual fees should be paid.
+          <p className="muted">
+            As of {day(s.as_of)}, {s.expected_percent}% of annual fees should be paid.
             {s.next_milestone && ` Next milestone: ${s.next_milestone.percent}% by ${day(s.next_milestone.due_date)}.`}
-            {!s.has_milestones && " No milestones set for this term."}</p>
-          <Stats items={[["Students enrolled", s.enrolled], ["On track / paid up", s.paid_up, "ok"], ["Behind schedule", s.defaulters, s.defaulters ? "bad" : ""],
-            ["No fee plan", s.no_fees], ["Collected", rupees(s.collected_paise), "ok"], [`Expected by now (${s.expected_percent}%)`, rupees(s.expected_by_now_paise)],
-            ["Overdue", rupees(s.overdue_paise), s.overdue_paise ? "bad" : ""], ["Still to collect this term", rupees(s.remaining_paise)]]} />
+            {!s.has_milestones && " No milestones set for this term."}
+          </p>
+          <Stats
+            items={[
+              ["Students enrolled", s.enrolled],
+              ["On track / paid up", s.paid_up, "ok"],
+              ["Behind schedule", s.defaulters, s.defaulters ? "bad" : ""],
+              ["No fee plan", s.no_fees],
+              ["Collected", rupees(s.collected_paise), "ok"],
+              [`Expected by now (${s.expected_percent}%)`, rupees(s.expected_by_now_paise)],
+              ["Overdue", rupees(s.overdue_paise), s.overdue_paise ? "bad" : ""],
+              ["Still to collect this term", rupees(s.remaining_paise)],
+            ]}
+          />
         </>
       )}
-      <Tabs tabs={{ Trends: <Trends params={params} />, "Not paid": <NotPaid params={params} />, Breakdowns: <Breakdowns params={params} />,
-        "Term comparison": <Terms />, "Custom date range": <Range filters={filters} /> }} />
+      <Tabs
+        tabs={{
+          Trends: <Trends params={params} />,
+          "Not paid": <NotPaid params={params} />,
+          Breakdowns: <Breakdowns params={params} />,
+          "Term comparison": <Terms />,
+          "Custom date range": <Range filters={filters} />,
+        }}
+      />
     </Page>
   );
 }

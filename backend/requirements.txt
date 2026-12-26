@@ -12,3 +12,6 @@ argon2-cffi==25.1.0    # password hashing
 bcrypt==5.0.0          # verifies passwords created by the Streamlit version
 openpyxl==3.1.5        # Excel reports and backups
 tzdata==2026.4         # time zone data for zoneinfo on Windows
+rapidocr==3.10.1       # ID card OCR: open source, offline, models included
+onnxruntime>=1.20,<2   # runs the OCR models on the CPU
+pillow>=11             # opens card photos

@@ -1,5 +1,4 @@
 from datetime import date
-from typing import List, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -7,7 +6,7 @@ from data_management.dto.common import DTO, clean_name, indian_mobile, one_of
 from statics import GUARDIAN_TYPES
 
 
-def _year_of_birth(value: Optional[int]) -> Optional[int]:
+def _year_of_birth(value: int | None) -> int | None:
     if value is not None and not 1920 <= value <= date.today().year - 14:
         raise ValueError("Year of birth looks wrong")
     return value
@@ -15,8 +14,8 @@ def _year_of_birth(value: Optional[int]) -> Optional[int]:
 
 class GuardianCreate(DTO):
     name: str
-    mobile_number: Optional[str] = None
-    year_of_birth: Optional[int] = None
+    mobile_number: str | None = None
+    year_of_birth: int | None = None
 
     _name = field_validator("name")(clean_name)
     _mobile = field_validator("mobile_number")(indian_mobile)
@@ -30,8 +29,8 @@ class GuardianUpdate(GuardianCreate):
 class GuardianLinkInput(DTO):
     """Link a student to an existing guardian (guardian_id) or a new one (name ...)."""
 
-    guardian_id: Optional[int] = None
-    new_guardian: Optional[GuardianCreate] = None
+    guardian_id: int | None = None
+    new_guardian: GuardianCreate | None = None
     relation_type: str
     is_primary: bool = False
 
@@ -51,7 +50,7 @@ class GuardianLinkRead(DTO):
     link_id: int
     guardian_id: int
     name: str
-    mobile_number: Optional[str]
+    mobile_number: str | None
     relation_type: str
     is_primary: bool
 
@@ -59,6 +58,6 @@ class GuardianLinkRead(DTO):
 class GuardianRead(DTO):
     id: int
     name: str
-    mobile_number: Optional[str]
-    year_of_birth: Optional[int]
-    students: List[str] = Field(default_factory=list)
+    mobile_number: str | None
+    year_of_birth: int | None
+    students: list[str] = Field(default_factory=list)

@@ -1,5 +1,4 @@
 """Students, enrollments, identifiers and guardians."""
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -88,8 +87,9 @@ def reveal_identifier(student_id: int, user: UserRead = Depends(admin_user)):
 
 @router.post("/students/{student_id}/enrollments")
 def enroll(student_id: int, data: EnrollmentInput):
-    return student_service.enroll_existing_student(student_id, data.academic_year_id, data.student_class,
-                                                   data.section, data.roll_no)
+    return student_service.enroll_existing_student(
+        student_id, data.academic_year_id, data.student_class, data.section, data.roll_no
+    )
 
 
 @router.put("/enrollments/{enrollment_id}")
@@ -119,15 +119,17 @@ def reactivate(student_id: int):
 def roll_numbers(data: RollNumbers, user: UserRead = Depends(current_user)):
     if not data.only_missing:
         require_admin(user)
-    count = student_service.auto_assign_roll_numbers(data.academic_year_id, data.student_class, data.section,
-                                                     data.only_missing)
+    count = student_service.auto_assign_roll_numbers(
+        data.academic_year_id, data.student_class, data.section, data.only_missing
+    )
     return {"assigned": count}
 
 
 # ---------- guardians ----------
 
+
 @router.get("/guardians")
-def guardians(search: Optional[str] = None):
+def guardians(search: str | None = None):
     return guardian_service.list_guardians(search)
 
 

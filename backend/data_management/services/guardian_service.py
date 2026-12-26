@@ -1,5 +1,4 @@
 """Guardians and their links to students (one guardian -> many students)."""
-from typing import List, Optional
 
 from sqlmodel import Session
 
@@ -9,12 +8,13 @@ from data_management.services.errors import BusinessRuleError, NotFoundError
 from data_management.sql_manager import session_scope
 from queries import guardians as repo
 
+
 def _read(row: dict) -> GuardianRead:
     students = row.pop("students")
     return GuardianRead(**row, students=students.split(", ") if students else [])
 
 
-def list_guardians(search_text: Optional[str] = None) -> List[GuardianRead]:
+def list_guardians(search_text: str | None = None) -> list[GuardianRead]:
     with session_scope() as session:
         rows = repo.search(session, (search_text or "").strip() or None)
         return [_read(row) for row in rows]
@@ -68,8 +68,12 @@ def link_in_session(session: Session, student_id: int, link: GuardianLinkInput) 
     make_primary = link.is_primary or has_primary is None
     if make_primary and has_primary:
         repo.clear_primary(session, student_id)
-    row = StudentGuardian(student_id=student_id, guardian_id=guardian_id,
-                          relation_type=link.relation_type, is_primary=make_primary)
+    row = StudentGuardian(
+        student_id=student_id,
+        guardian_id=guardian_id,
+        relation_type=link.relation_type,
+        is_primary=make_primary,
+    )
     session.add(row)
     session.flush()
     return row

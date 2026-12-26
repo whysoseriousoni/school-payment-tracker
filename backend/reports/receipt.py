@@ -1,6 +1,6 @@
 """Printable fee receipt (self-contained HTML, prints cleanly on A5 / A4)."""
+
 from html import escape
-from typing import Dict
 
 from data_management.dto.payment import PaymentRead
 from data_management.services import settings_service
@@ -30,7 +30,7 @@ footer { display: flex; justify-content: space-between; font-size: 12px; margin-
 """
 
 
-def render_receipt_html(payment: PaymentRead, school: Dict[str, str] = None) -> str:
+def render_receipt_html(payment: PaymentRead, school: dict[str, str] = None) -> str:
     school = school or settings_service.get_settings()
     e = lambda value: escape(str(value)) if value not in (None, "") else "-"  # noqa: E731
     rows = "".join(
@@ -39,7 +39,9 @@ def render_receipt_html(payment: PaymentRead, school: Dict[str, str] = None) -> 
     )
     void_banner = (
         f"<div class='void'>VOID - {e(payment.void_reason)} (by {e(payment.voided_by)}, "
-        f"{payment.voided_on:%d %b %Y})</div>" if payment.is_voided and payment.voided_on else ""
+        f"{payment.voided_on:%d %b %Y})</div>"
+        if payment.is_voided and payment.voided_on
+        else ""
     )
     reference = f" ({e(payment.payment_notes)})" if payment.payment_notes else ""
     return f"""<!DOCTYPE html>

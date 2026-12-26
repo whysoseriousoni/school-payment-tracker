@@ -5,7 +5,10 @@
     deploy.ps1 -Action update    install the newest origin/master (backup, build, swap, roll back on failure)
     deploy.ps1 -Action watch     serve the Updates page of the app (leave running)
     deploy.ps1 -Action install   start "watch" automatically when you log in to Windows
-    deploy.ps1 -Action backup    copy the database backups to .\host-backups
+    deploy.ps1 -Action backup    back up the database now
+
+  The database and its backups are in a normal folder on this computer, by default next to the
+  project: ..\school-payment-tracker-data. Choose another with -DataDir (needed once; it is remembered).
 
   Optional environment variables for the app (SMTP and so on): deploy\app.env (NAME=value lines).
   Works with Windows PowerShell 5.1 and PowerShell 7.
@@ -15,6 +18,7 @@ param(
     [string]$Name = 'school-fee-tracker',
     [int]$Port = 8443,
     [string]$Branch = 'master',
+    [string]$DataDir = '',          # folder on this computer that holds database.db and backups\
     [string[]]$RunOptions = @()     # extra `docker run` options
 )
 
@@ -22,9 +26,9 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Repo = Split-Path -Parent $PSScriptRoot
 $Volume = "$Name-data"
-$HostBackups = Join-Path $Repo 'host-backups'
 $OnWindows = $env:OS -eq 'Windows_NT'
 Set-Location $Repo
+$RequestedDataDir = $DataDir
 $env:GIT_TERMINAL_PROMPT = '0'                                  # the hidden agent must never wait for a password
 if ($Action -eq 'watch') { $env:GCM_INTERACTIVE = 'never' }
 
@@ -64,13 +68,48 @@ function Test-Running {
     return $state.Code -eq 0 -and ($state.Text -join '').Trim() -eq 'true'
 }
 
+# The data folder: -DataDir, else the one the running container already uses, else next to the project.
+function Resolve-DataDir {
+    $folder = $RequestedDataDir
+    if (-not $folder) {
+        $labels = Invoke-Tool docker @('inspect', '-f', '{{json .Config.Labels}}', $Name) -AllowFailure
+        if ($labels.Code -eq 0) { $folder = "$((($labels.Text -join '') | ConvertFrom-Json).'spt.datadir')" }
+    }
+    if (-not $folder) { $folder = Join-Path (Split-Path -Parent $Repo) "$(Split-Path -Leaf $Repo)-data" }
+    $folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($folder)
+    if ($folder.StartsWith('\\')) { throw 'The data folder must be on a local disk: SQLite is not safe on a network share.' }
+    return $folder
+}
+
+# Fills an empty data folder before the new container starts. Returns $true when it did.
+function Initialize-DataDir {
+    param([string]$Image)
+    $database = Join-Path $DataDir 'database.db'
+    New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+    if (Test-Path $database) { return $false }
+    if (Test-Container $Name) {
+        Invoke-Tool docker @('cp', "${Name}:/data/store/.", $DataDir) | Out-Null
+    } elseif ((Invoke-Tool docker @('volume', 'inspect', $Volume) -AllowFailure).Code -eq 0) {
+        $seed = "$Name-seed"
+        Invoke-Tool docker @('rm', '-f', $seed) -AllowFailure | Out-Null
+        Invoke-Tool docker @('run', '--name', $seed, '-v', "${Volume}:/data", $Image, 'mkdir', '-p', '/data/store') | Out-Null
+        Invoke-Tool docker @('cp', "${seed}:/data/store/.", $DataDir) | Out-Null
+        Invoke-Tool docker @('rm', $seed) | Out-Null
+    }
+    $original = Join-Path $Repo 'backend/data_store/database.db'
+    if (-not (Test-Path $database) -and (Test-Path $original)) { Copy-Item $original $database }
+    if (-not (Test-Path $database)) { return $false }
+    Write-Host "Database is now in $DataDir"
+    return $true
+}
+
 function Get-RunArguments {
     $hosts = @([System.Net.Dns]::GetHostName().ToLower())
     try {
         $hosts += [System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName()) |
             Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.ToString() }
     } catch { Write-Warning "Could not read this computer's network address." }
-    $arguments = @('-v', "${Volume}:/data", '-e', "SPT_CERT_HOSTS=$($hosts -join ',')")
+    $arguments = @('-v', "${Volume}:/data", '-v', "${DataDir}:/data/store", '-e', "SPT_CERT_HOSTS=$($hosts -join ',')")
     $envFile = Join-Path $PSScriptRoot 'app.env'
     if (Test-Path $envFile) { $arguments += @('--env-file', $envFile) }
     return $arguments + $RunOptions
@@ -84,7 +123,7 @@ function Invoke-Offline {
 
 function Start-App {
     param([string]$Image)
-    Invoke-Tool docker (@('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '-p', "${Port}:8443") +
+    Invoke-Tool docker (@('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '--label', "spt.datadir=$DataDir", '-p', "${Port}:8443") +
         (Get-RunArguments) + @($Image)) | Out-Null
 }
 
@@ -172,7 +211,10 @@ function Switch-App {
         $oldImage = (Invoke-Tool docker @('inspect', '-f', '{{.Config.Image}}', $Name)) -join ''
         Invoke-Tool docker @('stop', '-t', '20', $Name) | Out-Null
     }
+    $moved = $false
+    $script:DataDir = Resolve-DataDir    # a manual deploy may have chosen another folder since the agent started
     try {
+        $moved = Initialize-DataDir $Image
         if ($hadOld) {
             $backup = "$(Invoke-Offline $oldImage @('backup', 'pre_update') | Where-Object { $_ -like '/data/*.db' } | Select-Object -Last 1)".Trim()
             Invoke-Tool docker @('rm', '-f', $old) -AllowFailure | Out-Null
@@ -190,37 +232,31 @@ function Switch-App {
             if (Test-Container $old) {
                 Invoke-Tool docker @('rm', '-f', $Name) -AllowFailure | Out-Null
                 Invoke-Tool docker @('rename', $old, $Name) | Out-Null
-                if ($backup) { Invoke-Offline $oldImage @('restore', $backup) | Out-Null }
+                if ($backup -and -not $moved) { Invoke-Offline $oldImage @('restore', $backup) | Out-Null }
             }
             Invoke-Tool docker @('start', $Name) | Out-Null
+        }
+        # the old version still has its own copy, so do not leave a second one to go stale
+        if ($moved -and $hadOld) {
+            Move-Item (Join-Path $DataDir 'database.db') (Join-Path $DataDir "database.failed-$(Get-Date -Format yyyyMMddHHmmss).db") -Force
         }
         throw $reason
     }
     if ($hadOld) { Invoke-Tool docker @('rm', '-f', $old) | Out-Null }
 }
 
-# First install only: bring in the database and encryption key copied into the clone.
-function Import-ExistingData {
+# First install only: bring in the encryption key copied into the clone.
+function Import-Key {
     param([string]$Image)
-    if (Test-Container $Name) { return }
+    $key = Join-Path $Repo 'backend/secrets/identifier.key'
+    if ((Test-Container $Name) -or -not (Test-Path $key)) { return }
     if ((Invoke-Tool docker @('volume', 'inspect', $Volume) -AllowFailure).Code -eq 0) { return }
-    $files = @{ 'backend/data_store/database.db' = '/data/store/database.db'; 'backend/secrets/identifier.key' = '/data/secrets/identifier.key' }
     $seed = "$Name-seed"
     Invoke-Tool docker @('rm', '-f', $seed) -AllowFailure | Out-Null
-    Invoke-Tool docker @('run', '--name', $seed, '-v', "${Volume}:/data", $Image, 'mkdir', '-p', '/data/store', '/data/secrets') | Out-Null
-    foreach ($source in $files.Keys) {
-        if (Test-Path (Join-Path $Repo $source)) {
-            Invoke-Tool docker @('cp', (Join-Path $Repo $source), "${seed}:$($files[$source])") | Out-Null
-            Write-Host "Imported $source"
-        }
-    }
+    Invoke-Tool docker @('run', '--name', $seed, '-v', "${Volume}:/data", $Image, 'mkdir', '-p', '/data/secrets') | Out-Null
+    Invoke-Tool docker @('cp', $key, "${seed}:/data/secrets/identifier.key") | Out-Null
     Invoke-Tool docker @('rm', $seed) | Out-Null
-}
-
-function Copy-Backups {
-    if (-not (Test-Container $Name)) { return }
-    New-Item -ItemType Directory -Force -Path $HostBackups | Out-Null
-    Invoke-Tool docker @('cp', "${Name}:/data/store/backups/.", $HostBackups) -AllowFailure | Out-Null
+    Write-Host 'Imported identifier.key'
 }
 
 function Update-App {
@@ -236,7 +272,6 @@ function Update-App {
         Switch-App $image
         Update-Versions
         Set-Progress 'done' 'Update installed.'
-        Copy-Backups
         return $true
     } catch {
         $message = "Update failed and was rolled back: $_"
@@ -284,25 +319,27 @@ if ($Action -eq 'install') {
 try { Start-Engine }
 catch { if ($Action -ne 'watch') { throw }; Write-Warning $_ }   # the agent keeps trying
 
+$DataDir = Resolve-DataDir
+
 if ($Action -eq 'deploy') {
     Use-Lock {
         $image = Build-Image
-        Import-ExistingData $image
+        Import-Key $image
         Switch-App $image
         Update-Versions
         Publish-Status
-        Copy-Backups
         $caFile = Join-Path $Repo 'school-ca.crt'
         Invoke-Tool docker @('cp', "${Name}:/data/secrets/tls/ca.crt", $caFile) | Out-Null
         Write-Host "`nRunning at https://localhost:$Port"
+        Write-Host "Database and backups: $DataDir"
         Write-Host "Trust the certificate once:  certutil -user -addstore Root `"$caFile`""
     }
 } elseif ($Action -eq 'update') {
     Use-Lock { Update-App | Out-Null }
     if ($script:LastUpdate.phase -eq 'failed') { exit 1 }
 } elseif ($Action -eq 'backup') {
-    Copy-Backups
-    Write-Host "Backups are in $HostBackups"
+    Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'backup', 'manual') | Out-Null
+    Write-Host "Backup saved in $(Join-Path $DataDir 'backups')"
 } else {
     Write-Host "Update agent running for $Name. Press Ctrl+C to stop."
     if ((Test-Container $Name) -and -not (Test-Running)) { Invoke-Tool docker @('start', $Name) | Out-Null }
@@ -314,7 +351,6 @@ if ($Action -eq 'deploy') {
         } catch { }
     }
     Update-Versions
-    $nextCopy = Get-Date
     while ($true) {
         try {
             if (Test-Running) {
@@ -345,7 +381,6 @@ if ($Action -eq 'deploy') {
                     }
                 }
                 Publish-Status
-                if ((Get-Date) -ge $nextCopy) { Copy-Backups; $nextCopy = (Get-Date).AddHours(1) }
             } else {
                 Start-Engine
                 if (Test-Container $Name) { Invoke-Tool docker @('start', $Name) -AllowFailure | Out-Null }

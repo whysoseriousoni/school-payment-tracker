@@ -1,5 +1,4 @@
 from datetime import date
-from typing import List, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -12,8 +11,8 @@ class IdentifierInput(DTO):
     """Full number (encrypted at rest) and/or just the last 4 digits."""
 
     identifier_type: str = "AADHAR"
-    full_number: Optional[str] = None
-    last_4_digits: Optional[str] = None
+    full_number: str | None = None
+    last_4_digits: str | None = None
 
     @field_validator("identifier_type")
     @classmethod
@@ -22,7 +21,7 @@ class IdentifierInput(DTO):
 
     @field_validator("full_number")
     @classmethod
-    def _full(cls, value: Optional[str]) -> Optional[str]:
+    def _full(cls, value: str | None) -> str | None:
         from data_management.services.identifier_crypto import normalise_aadhaar
 
         value = blank_to_none(value)
@@ -30,7 +29,7 @@ class IdentifierInput(DTO):
 
     @field_validator("last_4_digits")
     @classmethod
-    def _last4(cls, value: Optional[str]) -> Optional[str]:
+    def _last4(cls, value: str | None) -> str | None:
         value = blank_to_none(value)
         if value is not None and not (len(value) == 4 and value.isdigit()):
             raise ValueError("Last 4 digits must be exactly 4 numbers")
@@ -49,12 +48,12 @@ class IdentifierInput(DTO):
 
 class StudentBase(DTO):
     name: str
-    date_of_birth: Optional[date] = None
+    date_of_birth: date | None = None
     category: str
     date_of_join: date
     class_joined: str
-    admission_no: Optional[str] = Field(default=None, max_length=30)
-    notes: Optional[str] = None
+    admission_no: str | None = Field(default=None, max_length=30)
+    notes: str | None = None
 
     _name = field_validator("name")(clean_name)
     _dates = field_validator("date_of_birth", "date_of_join")(not_in_future)
@@ -81,7 +80,7 @@ class EnrollmentInput(DTO):
     academic_year_id: int
     student_class: str
     section: str
-    roll_no: Optional[int] = Field(default=None, gt=0)
+    roll_no: int | None = Field(default=None, gt=0)
 
     @field_validator("student_class")
     @classmethod
@@ -96,10 +95,10 @@ class EnrollmentInput(DTO):
 
 class StudentCreate(StudentBase):
     enrollment: EnrollmentInput
-    tuition_plan_id: Optional[int] = Field(default=None, description="None = default plan for class + category")
-    van_plan_id: Optional[int] = Field(default=None, description="None = no van")
-    identifier: Optional[IdentifierInput] = None
-    guardians: List[GuardianLinkInput] = Field(default_factory=list)
+    tuition_plan_id: int | None = Field(default=None, description="None = default plan for class + category")
+    van_plan_id: int | None = Field(default=None, description="None = no van")
+    identifier: IdentifierInput | None = None
+    guardians: list[GuardianLinkInput] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _one_primary(self):
@@ -117,7 +116,7 @@ class StudentUpdate(StudentBase):
 
 class EnrollmentUpdate(DTO):
     section: str
-    roll_no: Optional[int] = Field(default=None, gt=0)
+    roll_no: int | None = Field(default=None, gt=0)
 
     @field_validator("section")
     @classmethod
@@ -138,12 +137,12 @@ class StudentLeaving(DTO):
 
 
 class StudentSearch(DTO):
-    text: Optional[str] = None  # name, admission no or numeric student ID
-    academic_year_id: Optional[int] = None
-    student_class: Optional[str] = None
-    section: Optional[str] = None
-    category: Optional[str] = None
-    status: Optional[str] = None
+    text: str | None = None  # name, admission no or numeric student ID
+    academic_year_id: int | None = None
+    student_class: str | None = None
+    section: str | None = None
+    category: str | None = None
+    status: str | None = None
     limit: int = Field(default=500, ge=1, le=5000)
 
     _text = field_validator("text", "student_class", "section", "category", "status")(blank_to_none)
@@ -155,8 +154,8 @@ class EnrollmentRead(DTO):
     academic_year_label: str
     student_class: str
     section: str
-    roll_no: Optional[int]
-    outcome: Optional[str]
+    roll_no: int | None
+    outcome: str | None
 
     @property
     def class_section(self) -> str:
@@ -168,37 +167,39 @@ class StudentSearchResult(DTO):
     admission_no: str
     name: str
     status: str
-    category: Optional[str]
-    enrollment_id: Optional[int]
-    academic_year_label: Optional[str]
-    student_class: Optional[str]
-    section: Optional[str]
-    roll_no: Optional[int]
-    guardian_name: Optional[str]
-    guardian_mobile: Optional[str]
+    category: str | None
+    enrollment_id: int | None
+    academic_year_label: str | None
+    student_class: str | None
+    section: str | None
+    roll_no: int | None
+    guardian_name: str | None
+    guardian_mobile: str | None
 
 
 class StudentProfile(DTO):
     student_id: int
     admission_no: str
     name: str
-    date_of_birth: Optional[date]
-    category: Optional[str]
+    date_of_birth: date | None
+    category: str | None
     status: str
-    date_of_join: Optional[date]
-    class_joined: Optional[str]
-    date_of_leaving: Optional[date]
-    notes: Optional[str]
-    identifier_type: Optional[str]
-    identifier_last_4: Optional[str]
+    date_of_join: date | None
+    class_joined: str | None
+    date_of_leaving: date | None
+    notes: str | None
+    identifier_type: str | None
+    identifier_last_4: str | None
     has_full_identifier: bool
-    enrollments: List[EnrollmentRead]
-    guardians: List[GuardianLinkRead]
+    enrollments: list[EnrollmentRead]
+    guardians: list[GuardianLinkRead]
     has_payments: bool
 
-    def enrollment_for(self, academic_year_id: int) -> Optional[EnrollmentRead]:
+    def enrollment_for(self, academic_year_id: int) -> EnrollmentRead | None:
         return next((e for e in self.enrollments if e.academic_year_id == academic_year_id), None)
 
     @property
-    def primary_guardian(self) -> Optional[GuardianLinkRead]:
-        return next((g for g in self.guardians if g.is_primary), self.guardians[0] if self.guardians else None)
+    def primary_guardian(self) -> GuardianLinkRead | None:
+        return next(
+            (g for g in self.guardians if g.is_primary), self.guardians[0] if self.guardians else None
+        )

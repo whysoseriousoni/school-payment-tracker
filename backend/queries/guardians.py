@@ -1,5 +1,3 @@
-from typing import List, Optional
-
 from sqlalchemy import text, update
 from sqlmodel import Session, select
 
@@ -18,28 +16,39 @@ SELECT g.id, g.name, g.mobile_number, g.year_of_birth,
 """
 
 
-def search(session: Session, search_text: Optional[str]) -> List[dict]:
+def search(session: Session, search_text: str | None) -> list[dict]:
     return [dict(row) for row in session.execute(text(_LIST_SQL), {"text": search_text}).mappings()]
 
 
 def is_linked(session: Session, guardian_id: int) -> bool:
-    return session.exec(select(StudentGuardian).where(StudentGuardian.guardian_id == guardian_id)).first() is not None
+    return (
+        session.exec(select(StudentGuardian).where(StudentGuardian.guardian_id == guardian_id)).first()
+        is not None
+    )
 
 
-def link_between(session: Session, student_id: int, guardian_id: int) -> Optional[StudentGuardian]:
-    return session.exec(select(StudentGuardian).where(
-        StudentGuardian.student_id == student_id, StudentGuardian.guardian_id == guardian_id)).first()
+def link_between(session: Session, student_id: int, guardian_id: int) -> StudentGuardian | None:
+    return session.exec(
+        select(StudentGuardian).where(
+            StudentGuardian.student_id == student_id, StudentGuardian.guardian_id == guardian_id
+        )
+    ).first()
 
 
-def primary_link(session: Session, student_id: int) -> Optional[StudentGuardian]:
-    return session.exec(select(StudentGuardian).where(
-        StudentGuardian.student_id == student_id, StudentGuardian.is_primary == True)).first()  # noqa: E712
+def primary_link(session: Session, student_id: int) -> StudentGuardian | None:
+    return session.exec(
+        select(StudentGuardian).where(
+            StudentGuardian.student_id == student_id, StudentGuardian.is_primary == True
+        )
+    ).first()  # noqa: E712
 
 
-def any_link(session: Session, student_id: int) -> Optional[StudentGuardian]:
+def any_link(session: Session, student_id: int) -> StudentGuardian | None:
     return session.exec(select(StudentGuardian).where(StudentGuardian.student_id == student_id)).first()
 
 
 def clear_primary(session: Session, student_id: int) -> None:
-    session.execute(update(StudentGuardian).where(StudentGuardian.student_id == student_id).values(is_primary=False))
+    session.execute(
+        update(StudentGuardian).where(StudentGuardian.student_id == student_id).values(is_primary=False)
+    )
     session.flush()

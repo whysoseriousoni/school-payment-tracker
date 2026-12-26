@@ -1,6 +1,5 @@
 import re
 from datetime import date
-from typing import List, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -15,7 +14,7 @@ def fee_type_label(fee_type: str) -> str:
         return fee_type
 
 
-def due_label(fee_type: str, description: Optional[str] = None, plan_code: Optional[str] = None) -> str:
+def due_label(fee_type: str, description: str | None = None, plan_code: str | None = None) -> str:
     """'Tuition Fee (UKG-FEE-1)' / 'Book Fee - Class 3 books'."""
     label = fee_type_label(fee_type)
     if plan_code:
@@ -25,16 +24,17 @@ def due_label(fee_type: str, description: Optional[str] = None, plan_code: Optio
 
 # ---------- plans ----------
 
+
 class FeePlanInput(DTO):
     academic_year_id: int
     code: str = Field(min_length=2, max_length=30)
     fee_type: str
-    student_class: Optional[str] = None
-    category: Optional[str] = None
+    student_class: str | None = None
+    category: str | None = None
     annual_amount_paise: int = Field(ge=0)
     is_default: bool = False
     is_active: bool = True
-    description: Optional[str] = None
+    description: str | None = None
 
     _texts = field_validator("student_class", "category", "description")(blank_to_none)
 
@@ -53,12 +53,12 @@ class FeePlanInput(DTO):
 
     @field_validator("student_class")
     @classmethod
-    def _class(cls, value: Optional[str]) -> Optional[str]:
+    def _class(cls, value: str | None) -> str | None:
         return one_of(value, CLASSES, "Class")
 
     @field_validator("category")
     @classmethod
-    def _category(cls, value: Optional[str]) -> Optional[str]:
+    def _category(cls, value: str | None) -> str | None:
         return one_of(value, STUDENT_CATEGORY, "Category")
 
     @model_validator(mode="after")
@@ -75,12 +75,12 @@ class FeePlanRead(DTO):
     academic_year_id: int
     code: str
     fee_type: str
-    student_class: Optional[str]
-    category: Optional[str]
+    student_class: str | None
+    category: str | None
     annual_amount_paise: int
     is_default: bool
     is_active: bool
-    description: Optional[str]
+    description: str | None
     students_assigned: int = 0
 
     @property
@@ -94,10 +94,13 @@ class FeePlanRead(DTO):
 class PlanSaveResult(DTO):
     plan: FeePlanRead
     dues_updated: int = 0
-    dues_skipped: List[str] = Field(default_factory=list)  # students who already paid more than the new amount
+    dues_skipped: list[str] = Field(
+        default_factory=list
+    )  # students who already paid more than the new amount
 
 
 # ---------- milestones ----------
+
 
 class MilestoneInput(DTO):
     due_date: date
@@ -106,7 +109,7 @@ class MilestoneInput(DTO):
 
 class MilestoneSet(DTO):
     academic_year_id: int
-    milestones: List[MilestoneInput]
+    milestones: list[MilestoneInput]
 
     @model_validator(mode="after")
     def _increasing(self):
@@ -128,14 +131,15 @@ class MilestoneRead(DTO):
 
 # ---------- assignment ----------
 
+
 class FeeAssignment(DTO):
     """Assign an annual fee to one enrollment: a plan, or a custom amount with a reason."""
 
     enrollment_id: int
     fee_type: str
-    fee_plan_id: Optional[int] = None
-    custom_amount_paise: Optional[int] = Field(default=None, ge=0)
-    reason: Optional[str] = None
+    fee_plan_id: int | None = None
+    custom_amount_paise: int | None = Field(default=None, ge=0)
+    reason: str | None = None
 
     _reason = field_validator("reason")(blank_to_none)
 
@@ -156,7 +160,7 @@ class FeeAssignment(DTO):
 class OneOffDueCreate(DTO):
     enrollment_id: int
     fee_type: str
-    description: Optional[str] = None
+    description: str | None = None
     amount_paise: int = Field(gt=0)
 
     _description = field_validator("description")(blank_to_none)
@@ -175,14 +179,15 @@ class OneOffDueCreate(DTO):
 
 # ---------- ledger ----------
 
+
 class FeeDueRead(DTO):
     fee_due_id: int
     enrollment_id: int
     fee_type: str
-    fee_plan_id: Optional[int]
-    plan_code: Optional[str]
-    description: Optional[str]
-    override_reason: Optional[str]
+    fee_plan_id: int | None
+    plan_code: str | None
+    description: str | None
+    override_reason: str | None
     amount_due_paise: int
     amount_paid_paise: int
     balance_paise: int
@@ -215,10 +220,10 @@ class AssignmentRow(DTO):
     name: str
     student_class: str
     section: str
-    roll_no: Optional[int]
-    category: Optional[str]
-    tuition_plan: Optional[str]
-    tuition_paise: Optional[int]
+    roll_no: int | None
+    category: str | None
+    tuition_plan: str | None
+    tuition_paise: int | None
     tuition_paid_paise: int
-    van_plan: Optional[str]
-    van_paise: Optional[int]
+    van_plan: str | None
+    van_paise: int | None

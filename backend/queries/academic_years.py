@@ -1,24 +1,22 @@
-from typing import List, Optional
-
 from sqlalchemy import update
 from sqlmodel import Session, select
 
 from data_management.dao import AcademicYear
 
 
-def get(session: Session, year_id: int) -> Optional[AcademicYear]:
+def get(session: Session, year_id: int) -> AcademicYear | None:
     return session.get(AcademicYear, year_id)
 
 
-def get_current(session: Session) -> Optional[AcademicYear]:
+def get_current(session: Session) -> AcademicYear | None:
     return session.exec(select(AcademicYear).where(AcademicYear.is_current == True)).first()  # noqa: E712
 
 
-def get_by_label(session: Session, label: str) -> Optional[AcademicYear]:
+def get_by_label(session: Session, label: str) -> AcademicYear | None:
     return session.exec(select(AcademicYear).where(AcademicYear.label == label)).first()
 
 
-def list_all(session: Session) -> List[AcademicYear]:
+def list_all(session: Session) -> list[AcademicYear]:
     return list(session.exec(select(AcademicYear).order_by(AcademicYear.start_date.desc())))
 
 

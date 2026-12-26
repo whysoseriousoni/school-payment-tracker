@@ -1,11 +1,13 @@
-from typing import List, Optional
-
 from pydantic import Field, field_validator
 
 from data_management.dto.common import DTO, one_of
 from statics import SECTIONS, EnrollmentOutcome
 
-DECISION_OUTCOMES = [EnrollmentOutcome.PROMOTED.value, EnrollmentOutcome.RETAINED.value, EnrollmentOutcome.LEFT.value]
+DECISION_OUTCOMES = [
+    EnrollmentOutcome.PROMOTED.value,
+    EnrollmentOutcome.RETAINED.value,
+    EnrollmentOutcome.LEFT.value,
+]
 
 
 class PromotionCandidate(DTO):
@@ -15,8 +17,8 @@ class PromotionCandidate(DTO):
     name: str
     student_class: str
     section: str
-    roll_no: Optional[int]
-    next_class: Optional[str]  # None = completes the final class (passes out)
+    roll_no: int | None
+    next_class: str | None  # None = completes the final class (passes out)
 
 
 class PromotionDecision(DTO):
@@ -38,7 +40,7 @@ class PromotionDecision(DTO):
 class PromotionRequest(DTO):
     from_year_id: int
     to_year_id: int
-    decisions: List[PromotionDecision] = Field(min_length=1)
+    decisions: list[PromotionDecision] = Field(min_length=1)
 
 
 class PromotionResult(DTO):

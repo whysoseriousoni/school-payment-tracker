@@ -1,5 +1,4 @@
 from datetime import date
-from typing import Optional
 
 from sqlmodel import Field
 
@@ -12,14 +11,14 @@ class Student(TimestampMixin, table=True):
 
     __tablename__ = "student"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     admission_no: str = Field(unique=True)
     name: str = Field(index=True)
-    date_of_birth: Optional[date] = None
-    category: Optional[str] = None
+    date_of_birth: date | None = None
+    category: str | None = None
     status: str = Field(default=StudentStatus.ACTIVE.value)
-    date_of_join: Optional[date] = None
-    class_joined: Optional[str] = None
-    date_of_leaving: Optional[date] = None
-    identifier_id: Optional[int] = Field(default=None, foreign_key="identifier.id", unique=True)
-    notes: Optional[str] = None
+    date_of_join: date | None = None
+    class_joined: str | None = None
+    date_of_leaving: date | None = None
+    identifier_id: int | None = Field(default=None, foreign_key="identifier.id", unique=True)
+    notes: str | None = None

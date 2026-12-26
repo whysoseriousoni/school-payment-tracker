@@ -1,26 +1,32 @@
 """Year-end promotion: closes this year's enrollments and opens next year's."""
-from typing import List, Optional
 
 from data_management.dao import AcademicYear, Student, StudentEnrollment
 from data_management.dto.promotion import PromotionCandidate, PromotionRequest, PromotionResult
 from data_management.services import fee_service
 from data_management.services.errors import BusinessRuleError, NotFoundError
 from data_management.sql_manager import session_scope
-from queries import students as student_queries
 from helper.logger import get_logger
 from helper.school_calendar import next_class
+from queries import students as student_queries
 from statics import EnrollmentOutcome, StudentStatus
 
 logger = get_logger(__name__)
 
 
-def candidates(from_year_id: int, student_class: str, section: Optional[str] = None) -> List[PromotionCandidate]:
+def candidates(from_year_id: int, student_class: str, section: str | None = None) -> list[PromotionCandidate]:
     """Active students of a class whose year has not been closed yet."""
     with session_scope() as session:
         return [
-            PromotionCandidate(enrollment_id=e.id, student_id=s.id, admission_no=s.admission_no, name=s.name,
-                               student_class=e.student_class, section=e.section, roll_no=e.roll_no,
-                               next_class=next_class(e.student_class))
+            PromotionCandidate(
+                enrollment_id=e.id,
+                student_id=s.id,
+                admission_no=s.admission_no,
+                name=s.name,
+                student_class=e.student_class,
+                section=e.section,
+                roll_no=e.roll_no,
+                next_class=next_class(e.student_class),
+            )
             for e, s in student_queries.promotion_candidates(session, from_year_id, student_class, section)
         ]
 
@@ -63,8 +69,12 @@ def promote(request: PromotionRequest) -> PromotionResult:
                 else:
                     result.retained += 1
                 enrollment.outcome = decision.outcome
-                new_enrollment = StudentEnrollment(student_id=student.id, academic_year_id=to_year.id,
-                                                   student_class=target_class, section=decision.target_section)
+                new_enrollment = StudentEnrollment(
+                    student_id=student.id,
+                    academic_year_id=to_year.id,
+                    student_class=target_class,
+                    section=decision.target_section,
+                )
                 session.add(new_enrollment)
                 session.flush()
                 fee_service.assign_default_tuition(session, new_enrollment, student.category)

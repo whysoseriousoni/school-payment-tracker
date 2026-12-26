@@ -2,6 +2,7 @@
 Table models (DAOs). Importing this package registers every table with
 SQLModel metadata. The schema itself is created by the migrations.
 """
+
 from data_management.dao.academic_year import AcademicYear
 from data_management.dao.app_setting import AppSetting
 from data_management.dao.app_user import AppUser

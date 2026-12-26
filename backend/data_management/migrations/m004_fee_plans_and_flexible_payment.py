@@ -11,6 +11,7 @@ Migration 004 - fee plans and flexible (annual) payment.
 Existing monthly dues of an enrollment are merged into one annual due; their payment
 allocations are merged onto it, so every balance stays exactly the same (checked below).
 """
+
 import sqlite3
 from collections import defaultdict
 
@@ -176,8 +177,12 @@ def _scalar(conn: sqlite3.Connection, sql: str) -> int:
 
 
 def _balances(conn: sqlite3.Connection, view: str = "v_fee_due_status") -> dict:
-    return {row[0]: (row[1], row[2]) for row in conn.execute(
-        f"SELECT enrollment_id, SUM(amount_due_paise), SUM(amount_paid_paise) FROM {view} GROUP BY enrollment_id")}
+    return {
+        row[0]: (row[1], row[2])
+        for row in conn.execute(
+            f"SELECT enrollment_id, SUM(amount_due_paise), SUM(amount_paid_paise) FROM {view} GROUP BY enrollment_id"
+        )
+    }
 
 
 def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
@@ -185,8 +190,12 @@ def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
     balances_before = _balances(conn)
     allocated_before = _scalar(conn, "SELECT SUM(amount_paise) FROM payment_allocation")
 
-    for statement in ("DROP VIEW v_fee_due_status", "DROP TRIGGER trg_allocation_rules",
-                      "DROP TRIGGER trg_allocation_immutable", "DROP TRIGGER trg_fee_due_not_below_paid"):
+    for statement in (
+        "DROP VIEW v_fee_due_status",
+        "DROP TRIGGER trg_allocation_rules",
+        "DROP TRIGGER trg_allocation_immutable",
+        "DROP TRIGGER trg_fee_due_not_below_paid",
+    ):
         conn.execute(statement)
     execute_script(conn, NEW_TABLES_SQL)
 
@@ -201,24 +210,46 @@ def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
         cursor = conn.execute(
             "INSERT INTO fee_plan (academic_year_id, code, fee_type, student_class, category, annual_amount_paise,"
             " is_default, is_active, description, inserted_on, updated_on) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
-            (row["academic_year_id"], code, row["fee_type"], plan_class, annual,
-             int(row["is_active"] and row["fee_type"] == "TUITION"), row["is_active"],
-             "Converted from the monthly fee structure", stamp, stamp))
-        plan_ids[(row["academic_year_id"], row["student_class"], row["fee_type"])] = (cursor.lastrowid, annual)
+            (
+                row["academic_year_id"],
+                code,
+                row["fee_type"],
+                plan_class,
+                annual,
+                int(row["is_active"] and row["fee_type"] == "TUITION"),
+                row["is_active"],
+                "Converted from the monthly fee structure",
+                stamp,
+                stamp,
+            ),
+        )
+        plan_ids[(row["academic_year_id"], row["student_class"], row["fee_type"])] = (
+            cursor.lastrowid,
+            annual,
+        )
         log(f"Plan {code}: annual {annual / 100:,.2f}")
 
     # ---- dues: merge monthly rows into one annual due per enrollment and type
     new_id_for = {}
     groups = defaultdict(list)
     for due in conn.execute(
-            "SELECT d.*, e.academic_year_id, e.student_class FROM student_fee_due d"
-            " JOIN student_enrollment e ON e.id = d.enrollment_id ORDER BY d.id").fetchall():
+        "SELECT d.*, e.academic_year_id, e.student_class FROM student_fee_due d"
+        " JOIN student_enrollment e ON e.id = d.enrollment_id ORDER BY d.id"
+    ).fetchall():
         if due["fee_month"] is None:
             conn.execute(
                 "INSERT INTO student_fee_due_v4 (id, enrollment_id, fee_type, fee_plan_id, description, override_reason,"
                 " amount_due_paise, inserted_on, updated_on) VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?)",
-                (due["id"], due["enrollment_id"], due["fee_type"], due["description"], due["amount_due_paise"],
-                 due["inserted_on"], due["updated_on"]))
+                (
+                    due["id"],
+                    due["enrollment_id"],
+                    due["fee_type"],
+                    due["description"],
+                    due["amount_due_paise"],
+                    due["inserted_on"],
+                    due["updated_on"],
+                ),
+            )
             new_id_for[due["id"]] = due["id"]
         else:
             groups[(due["enrollment_id"], due["fee_type"])].append(due)
@@ -231,19 +262,32 @@ def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
         conn.execute(
             "INSERT INTO student_fee_due_v4 (id, enrollment_id, fee_type, fee_plan_id, description, override_reason,"
             " amount_due_paise, inserted_on, updated_on) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)",
-            (first["id"], enrollment_id, fee_type, plan_id, None if plan_id else CONVERTED_REASON, total,
-             first["inserted_on"], stamp))
+            (
+                first["id"],
+                enrollment_id,
+                fee_type,
+                plan_id,
+                None if plan_id else CONVERTED_REASON,
+                total,
+                first["inserted_on"],
+                stamp,
+            ),
+        )
         for due in dues:
             new_id_for[due["id"]] = first["id"]
     log(f"Merged monthly dues into {len(groups)} annual dues")
 
     # ---- allocations: re-point and merge (one row per payment and due)
     merged = defaultdict(int)
-    for row in conn.execute("SELECT payment_id, fee_due_id, amount_paise FROM payment_allocation ORDER BY id"):
+    for row in conn.execute(
+        "SELECT payment_id, fee_due_id, amount_paise FROM payment_allocation ORDER BY id"
+    ):
         merged[(row["payment_id"], new_id_for[row["fee_due_id"]])] += row["amount_paise"]
     for (payment_id, fee_due_id), amount in sorted(merged.items()):
-        conn.execute("INSERT INTO payment_allocation_v4 (payment_id, fee_due_id, amount_paise) VALUES (?, ?, ?)",
-                     (payment_id, fee_due_id, amount))
+        conn.execute(
+            "INSERT INTO payment_allocation_v4 (payment_id, fee_due_id, amount_paise) VALUES (?, ?, ?)",
+            (payment_id, fee_due_id, amount),
+        )
 
     conn.execute("DROP TABLE payment_allocation")
     conn.execute("DROP TABLE student_fee_due")
@@ -258,4 +302,6 @@ def upgrade(conn: sqlite3.Connection, log: LogFn) -> None:
     if _scalar(conn, "SELECT SUM(amount_paise) FROM payment_allocation") != allocated_before:
         raise MigrationError("Reconciliation failed: allocated amounts changed")
     log(f"Reconciled {len(balances_before)} enrollments; balances unchanged")
-    log("No payment milestones set yet: until an admin adds them, fees count as overdue only after the term ends")
+    log(
+        "No payment milestones set yet: until an admin adds them, fees count as overdue only after the term ends"
+    )

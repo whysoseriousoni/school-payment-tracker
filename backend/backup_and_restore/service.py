@@ -8,21 +8,21 @@ Two formats:
 Every restore validates the file first, takes a "pre_restore" snapshot of the
 current data, and applies everything in one transaction.
 """
+
 import sqlite3
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import pandas as pd
 
 from config import settings
 from data_management.migrations import MIGRATIONS
 from data_management.migrations.runner import run_pending_migrations
-from data_management.sql_manager import backup_database, dispose_engines, get_database_path
 from data_management.services.errors import BusinessRuleError
+from data_management.sql_manager import backup_database, dispose_engines, get_database_path
 from helper.clock import now_ist
 from helper.logger import get_logger
 from queries import backup as repo
@@ -45,8 +45,8 @@ class BackupFile:
 
 @dataclass
 class RestoreResult:
-    rows: Dict[str, int] = field(default_factory=dict)
-    safety_backup: Optional[Path] = None
+    rows: dict[str, int] = field(default_factory=dict)
+    safety_backup: Path | None = None
 
 
 def latest_schema_version() -> int:
@@ -59,23 +59,28 @@ def backup_dir() -> Path:
 
 # ---------- .db snapshots ----------
 
+
 def create_backup(label: str = "manual") -> Path:
     return backup_database(label=label, destination_dir=backup_dir())
 
 
-def list_backups() -> List[BackupFile]:
+def list_backups() -> list[BackupFile]:
     folder = backup_dir()
     if not folder.exists():
         return []
     files = [
-        BackupFile(name=path.name, path=path, size_kb=round(path.stat().st_size / 1024, 1),
-                   created=datetime.fromtimestamp(path.stat().st_mtime))
+        BackupFile(
+            name=path.name,
+            path=path,
+            size_kb=round(path.stat().st_size / 1024, 1),
+            created=datetime.fromtimestamp(path.stat().st_mtime),
+        )
         for path in folder.glob("*.db")
     ]
     return sorted(files, key=lambda item: item.created, reverse=True)
 
 
-def _automatic_backups() -> List[BackupFile]:
+def _automatic_backups() -> list[BackupFile]:
     return [item for item in list_backups() if f"_{AUTO_LABEL}_" in item.name]
 
 
@@ -87,7 +92,7 @@ def prune_automatic_backups(keep: int = settings.AUTO_BACKUP_KEEP) -> int:
     return removed
 
 
-def run_scheduled_backup_if_due(now: Optional[datetime] = None) -> Optional[Path]:
+def run_scheduled_backup_if_due(now: datetime | None = None) -> Path | None:
     """Weekly backup: runs when the last automatic one is older than the interval."""
     now = now or datetime.now()
     recent = _automatic_backups()
@@ -105,6 +110,7 @@ def run_scheduled_backup_if_due(now: Optional[datetime] = None) -> Optional[Path
 
 # ---------- Excel export ----------
 
+
 def export_excel_backup() -> bytes:
     conn = sqlite3.connect(get_database_path())
     try:
@@ -112,8 +118,12 @@ def export_excel_backup() -> bytes:
         buffer = BytesIO()
         with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
             tables = repo.table_names(conn)
-            meta = pd.DataFrame({"key": ["schema_version", "exported_on", "tables"],
-                                 "value": [str(version), now_ist().isoformat(sep=" "), ",".join(tables)]})
+            meta = pd.DataFrame(
+                {
+                    "key": ["schema_version", "exported_on", "tables"],
+                    "value": [str(version), now_ist().isoformat(sep=" "), ",".join(tables)],
+                }
+            )
             meta.to_excel(writer, sheet_name=META_SHEET, index=False)
             for table in tables:
                 frame = pd.read_sql_query(f'SELECT * FROM "{table}"', conn)
@@ -124,6 +134,7 @@ def export_excel_backup() -> bytes:
 
 
 # ---------- restore ----------
+
 
 def _to_db_value(value, column_type: str):
     if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NaT:
@@ -146,10 +157,12 @@ def _to_db_value(value, column_type: str):
     return str(value) if column_type in ("TEXT", "DATE", "DATETIME") else value
 
 
-def _records(frame: pd.DataFrame, types: Dict[str, str]) -> List[dict]:
+def _records(frame: pd.DataFrame, types: dict[str, str]) -> list[dict]:
     frame = frame.astype(object).where(frame.notna(), None)
-    return [{column: _to_db_value(value, types[column]) for column, value in row.items()}
-            for row in frame.to_dict("records")]
+    return [
+        {column: _to_db_value(value, types[column]) for column, value in row.items()}
+        for row in frame.to_dict("records")
+    ]
 
 
 def restore_from_excel(content: bytes) -> RestoreResult:
@@ -159,11 +172,14 @@ def restore_from_excel(content: bytes) -> RestoreResult:
         raise BusinessRuleError(f"Could not read the Excel file: {error}") from error
     if META_SHEET not in sheets:
         raise BusinessRuleError("This is not a backup exported by this application (no _meta sheet)")
-    meta = dict(zip(sheets[META_SHEET]["key"].astype(str), sheets[META_SHEET]["value"].astype(str)))
+    meta = dict(
+        zip(sheets[META_SHEET]["key"].astype(str), sheets[META_SHEET]["value"].astype(str), strict=False)
+    )
     if meta.get("schema_version") != str(latest_schema_version()):
         raise BusinessRuleError(
             f"Backup schema version {meta.get('schema_version')} does not match this application "
-            f"({latest_schema_version()}). Restore a .db backup instead - it is upgraded automatically.")
+            f"({latest_schema_version()}). Restore a .db backup instead - it is upgraded automatically."
+        )
 
     conn = sqlite3.connect(get_database_path(), isolation_level=None)
     try:
@@ -190,7 +206,7 @@ def restore_from_excel(content: bytes) -> RestoreResult:
         guard_sql = repo.drop_payment_delete_guard(conn)
         for table in reversed(tables):
             repo.delete_all(conn, table)
-        allocations_by_payment: Dict[int, List[dict]] = {}
+        allocations_by_payment: dict[int, list[dict]] = {}
         for record in data.get("payment_allocation", []):
             allocations_by_payment.setdefault(record["payment_id"], []).append(record)
         for table in tables:
@@ -200,9 +216,14 @@ def restore_from_excel(content: bytes) -> RestoreResult:
                 # Replay receipts in creation order: insert, allocate, then void - so every
                 # money-integrity trigger checks the restored history exactly as it happened.
                 for record in sorted(data[table], key=lambda r: r["id"]):
-                    void_fields = {k: record[k] for k in ("is_voided", "void_reason", "voided_on", "voided_by")}
-                    repo.insert(conn, table, {**record, "is_voided": 0, "void_reason": None,
-                                          "voided_on": None, "voided_by": None})
+                    void_fields = {
+                        k: record[k] for k in ("is_voided", "void_reason", "voided_on", "voided_by")
+                    }
+                    repo.insert(
+                        conn,
+                        table,
+                        {**record, "is_voided": 0, "void_reason": None, "voided_on": None, "voided_by": None},
+                    )
                     for allocation in allocations_by_payment.get(record["id"], []):
                         repo.insert(conn, "payment_allocation", allocation)
                     if void_fields["is_voided"]:
@@ -216,7 +237,9 @@ def restore_from_excel(content: bytes) -> RestoreResult:
             conn.execute(guard_sql)
         violations = repo.foreign_key_violations(conn)
         if violations:
-            raise BusinessRuleError(f"Backup has broken references, e.g. {[tuple(v) for v in violations[:3]]}")
+            raise BusinessRuleError(
+                f"Backup has broken references, e.g. {[tuple(v) for v in violations[:3]]}"
+            )
         conn.execute("COMMIT")
     except sqlite3.IntegrityError as error:
         conn.execute("ROLLBACK")
@@ -246,7 +269,9 @@ def _validate_db_file(path: Path) -> int:
     except sqlite3.DatabaseError as error:
         raise BusinessRuleError(f"Not a valid database file: {error}") from error
     if version > latest_schema_version():
-        raise BusinessRuleError("This backup is from a newer version of the application; update the app first")
+        raise BusinessRuleError(
+            "This backup is from a newer version of the application; update the app first"
+        )
     return version
 
 
@@ -277,11 +302,12 @@ def restore_from_db_file(content: bytes) -> RestoreResult:
 
 # ---------- e-mail ----------
 
+
 def email_configured() -> bool:
     return bool(settings.SMTP_HOST and settings.BACKUP_EMAIL_TO)
 
 
-def send_backup_email(paths: List[Path], subject_suffix: str = "manual") -> None:
+def send_backup_email(paths: list[Path], subject_suffix: str = "manual") -> None:
     import smtplib
     from email.message import EmailMessage
 
@@ -293,8 +319,9 @@ def send_backup_email(paths: List[Path], subject_suffix: str = "manual") -> None
     message["To"] = settings.BACKUP_EMAIL_TO
     message.set_content("Attached: database backup. Keep it safe; restore it from Admin > Backup & Restore.")
     for path in paths:
-        message.add_attachment(Path(path).read_bytes(), maintype="application", subtype="octet-stream",
-                               filename=Path(path).name)
+        message.add_attachment(
+            Path(path).read_bytes(), maintype="application", subtype="octet-stream", filename=Path(path).name
+        )
     with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=60) as server:
         server.starttls()
         if settings.SMTP_USER:

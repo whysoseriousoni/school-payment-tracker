@@ -1,15 +1,13 @@
-from typing import List, Optional
-
 from data_management.dao import AcademicYear
 from data_management.dto.academic_year import AcademicYearCreate, AcademicYearRead
 from data_management.services.errors import BusinessRuleError, NotFoundError
 from data_management.sql_manager import session_scope
-from queries import academic_years as repo
 from helper.clock import today_ist
 from helper.school_calendar import academic_year_bounds, academic_year_label, academic_year_start_for
+from queries import academic_years as repo
 
 
-def list_years() -> List[AcademicYearRead]:
+def list_years() -> list[AcademicYearRead]:
     with session_scope() as session:
         return [AcademicYearRead.model_validate(year) for year in repo.list_all(session)]
 
@@ -22,7 +20,7 @@ def get_year(year_id: int) -> AcademicYearRead:
         return AcademicYearRead.model_validate(year)
 
 
-def get_current_year() -> Optional[AcademicYearRead]:
+def get_current_year() -> AcademicYearRead | None:
     with session_scope() as session:
         year = repo.get_current(session)
         return AcademicYearRead.model_validate(year) if year else None

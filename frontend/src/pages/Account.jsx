@@ -14,7 +14,13 @@ export default function Account() {
     <Page title="My account" hint={`Signed in as ${user.username} (${titleCase(user.role)})`}>
       <Card title="Change password">
         <Form onSubmit={submit} reset>
-          <Field label="Current password" name="current_password" type="password" autoComplete="current-password" required />
+          <Field
+            label="Current password"
+            name="current_password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
           <Field label="New password" name="new_password" type="password" autoComplete="new-password" required />
           <Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" required />
           <button className="primary">Change password</button>

@@ -10,6 +10,7 @@ Conventions:
   * DATE columns hold 'YYYY-MM-DD'; DATETIME columns hold naive IST
     'YYYY-MM-DD HH:MM:SS.ffffff' (the format SQLAlchemy reads and writes).
 """
+
 import sqlite3
 
 from data_management.migrations.runner import LogFn, execute_script

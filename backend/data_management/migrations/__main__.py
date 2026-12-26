@@ -1,4 +1,5 @@
 """Command line entry point:  python -m data_management.migrations"""
+
 import sys
 
 from data_management.migrations.runner import MigrationError, run_pending_migrations

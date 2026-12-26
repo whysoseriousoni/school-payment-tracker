@@ -1,4 +1,7 @@
 """HTTP layer: authentication, roles, billing flow, HTTPS certificate."""
+
+from pathlib import Path
+
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
@@ -25,7 +28,10 @@ def web(app_db, tmp_path, monkeypatch):
     def client(username=None, password=None) -> TestClient:
         session = TestClient(app, base_url="https://testserver", headers=HEADERS)
         if username:
-            assert session.post("/api/auth/login", json={"username": username, "password": password}).status_code == 200
+            assert (
+                session.post("/api/auth/login", json={"username": username, "password": password}).status_code
+                == 200
+            )
         return session
 
     return client
@@ -81,8 +87,10 @@ def test_password_change_and_deactivation_end_other_sessions(web):
 
 def test_repeated_failures_are_throttled(web):
     client = web()
-    codes = [client.post("/api/auth/login", json={"username": "admin", "password": "wrong-pass1"}).status_code
-             for _ in range(6)]
+    codes = [
+        client.post("/api/auth/login", json={"username": "admin", "password": "wrong-pass1"}).status_code
+        for _ in range(6)
+    ]
     assert codes == [401] * 5 + [429]
 
 
@@ -92,13 +100,22 @@ def test_changes_need_the_request_header(web):
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("method,path", [
-    ("get", "/api/admin/users"), ("get", "/api/admin/backups"), ("get", "/api/admin/backups/excel"),
-    ("get", "/api/admin/key"), ("get", "/api/admin/promotion?from_year_id=1&student_class=1"),
-    ("get", "/api/system/update"), ("get", "/api/fees/assignments?academic_year_id=1"),
-    ("post", "/api/payments/1/void"), ("post", "/api/students/1/identifier/reveal"),
-    ("post", "/api/enrollments/1/class"), ("delete", "/api/students/1"),
-])
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("get", "/api/admin/users"),
+        ("get", "/api/admin/backups"),
+        ("get", "/api/admin/backups/excel"),
+        ("get", "/api/admin/key"),
+        ("get", "/api/admin/promotion?from_year_id=1&student_class=1"),
+        ("get", "/api/system/update"),
+        ("get", "/api/fees/assignments?academic_year_id=1"),
+        ("post", "/api/payments/1/void"),
+        ("post", "/api/students/1/identifier/reveal"),
+        ("post", "/api/enrollments/1/class"),
+        ("delete", "/api/students/1"),
+    ],
+)
 def test_billers_cannot_use_admin_actions(web, method, path):
     body = {"reason": "xxx", "student_class": "1", "admission_no": "x", "password": "x"}
     client = web("clerk", "clerk123")
@@ -113,16 +130,27 @@ def test_billers_cannot_change_tuition(web):
     assert client.post("/api/fees/assign", json=data).status_code == 403
     tuition = client.get("/api/enrollments/1/billing").json()["dues"][0]
     assert client.delete(f"/api/enrollments/1/dues/{tuition['fee_due_id']}").status_code == 403
-    assert client.post("/api/roll-numbers", json={"academic_year_id": 1, "student_class": "2", "section": "A",
-                                                  "only_missing": False}).status_code == 403
+    assert (
+        client.post(
+            "/api/roll-numbers",
+            json={"academic_year_id": 1, "student_class": "2", "section": "A", "only_missing": False},
+        ).status_code
+        == 403
+    )
 
 
 def test_receipt_is_created_once_even_if_sent_twice(web):
     client = web("clerk", "clerk123")
     due = client.get("/api/enrollments/1/billing").json()["dues"][0]
-    body = {"request_id": "abcdefgh-1", "student_id": 1, "enrollment_id": 1, "paid_on": "2027-01-15",
-            "payment_method": "CASH", "billing_name": "Parent",
-            "allocations": [{"fee_due_id": due["fee_due_id"], "amount_paise": 100000}]}
+    body = {
+        "request_id": "abcdefgh-1",
+        "student_id": 1,
+        "enrollment_id": 1,
+        "paid_on": "2027-01-15",
+        "payment_method": "CASH",
+        "billing_name": "Parent",
+        "allocations": [{"fee_due_id": due["fee_due_id"], "amount_paise": 100000}],
+    }
     first, second = client.post("/api/payments", json=body), client.post("/api/payments", json=body)
     assert first.status_code == 200 and first.json()["receipt_no"] == second.json()["receipt_no"]
     assert first.json()["collected_by"] == "clerk"
@@ -140,8 +168,12 @@ def test_validation_errors_are_readable(web):
 
 def test_reports_download_as_excel(web):
     client = web("admin", "admin123")
-    for query in ("kind=monthly&month=9&year=2026&include_all=true", "kind=financial&start_year=2026",
-                  "kind=term&academic_year_id=1", "kind=custom&date_from=2026-06-01&date_to=2027-01-15"):
+    for query in (
+        "kind=monthly&month=9&year=2026&include_all=true",
+        "kind=financial&start_year=2026",
+        "kind=term&academic_year_id=1",
+        "kind=custom&date_from=2026-06-01&date_to=2027-01-15",
+    ):
         assert client.get(f"/api/reports/preview?{query}").status_code == 200, query
         assert client.get(f"/api/reports/download?{query}").content[:2] == b"PK", query
 
@@ -163,13 +195,14 @@ def test_certificate_is_signed_by_the_local_ca(tmp_path, monkeypatch):
     from cryptography import x509
 
     import certs
+
     monkeypatch.setattr(settings, "SECRETS_DIR", tmp_path)
     cert_path, _ = certs.ensure_certificates()
-    cert = x509.load_pem_x509_certificate(open(cert_path, "rb").read())
+    cert = x509.load_pem_x509_certificate(Path(cert_path).read_bytes())
     ca = x509.load_pem_x509_certificate((tmp_path / "tls" / "ca.crt").read_bytes())
     cert.verify_directly_issued_by(ca)
     assert certs.ensure_certificates()[0] == cert_path
-    assert cert.serial_number == x509.load_pem_x509_certificate(open(cert_path, "rb").read()).serial_number
+    assert cert.serial_number == x509.load_pem_x509_certificate(Path(cert_path).read_bytes()).serial_number
 
 
 def test_certificate_leaves_out_addresses_the_ca_cannot_sign(monkeypatch):
@@ -180,3 +213,12 @@ def test_certificate_leaves_out_addresses_the_ca_cannot_sign(monkeypatch):
     found = {str(a) for a in addresses}
     assert "office-pc" in names and "192.168.1.20" in found
     assert not found & {"100.64.0.9", "169.254.3.4", "8.8.8.8"}
+
+
+def test_card_reading_needs_a_login_and_a_picture(web):
+    files = {"files": ("card.png", b"not a picture", "image/png")}
+    assert web().post("/api/ocr/id-card", files=files).status_code == 401
+    clerk = web("clerk", "clerk123")
+    assert clerk.post("/api/ocr/id-card", files=files).status_code == 422
+    huge = {"files": ("card.png", b"0" * (10 * 1024 * 1024 + 1), "image/png")}
+    assert clerk.post("/api/ocr/id-card", files=huge).status_code == 413

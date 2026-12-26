@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 
 from pydantic import Field, NaiveDatetime, field_validator
 
@@ -53,7 +52,7 @@ class UserRead(DTO):
     username: str
     role: str
     is_active: bool
-    last_login_on: Optional[NaiveDatetime]
+    last_login_on: NaiveDatetime | None
 
     @property
     def is_admin(self) -> bool:

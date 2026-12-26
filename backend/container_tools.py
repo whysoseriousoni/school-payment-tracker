@@ -8,6 +8,7 @@ Small commands that deploy/deploy.ps1 runs inside the container.
     take-request         print the pending request from the Updates page, if any
     clear-request
 """
+
 import os
 import shutil
 import sqlite3
@@ -21,8 +22,9 @@ from config import settings
 def health() -> int:
     context = ssl.create_default_context(cafile=str(settings.SECRETS_DIR / "tls" / "ca.crt"))
     try:
-        with urllib.request.urlopen(f"https://localhost:{settings.PORT}/api/auth/status",
-                                    context=context, timeout=5) as response:
+        with urllib.request.urlopen(
+            f"https://localhost:{settings.PORT}/api/auth/status", context=context, timeout=5
+        ) as response:
             return 0 if response.status == 200 else 1
     except OSError as error:
         print(error)
@@ -74,8 +76,14 @@ def clear_request() -> int:
     return 0
 
 
-COMMANDS = {"health": health, "backup": backup, "restore": restore, "put-status": put_status,
-            "take-request": take_request, "clear-request": clear_request}
+COMMANDS = {
+    "health": health,
+    "backup": backup,
+    "restore": restore,
+    "put-status": put_status,
+    "take-request": take_request,
+    "clear-request": clear_request,
+}
 
 if __name__ == "__main__":
     sys.exit(COMMANDS[sys.argv[1]](*sys.argv[2:]))

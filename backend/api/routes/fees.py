@@ -1,14 +1,13 @@
 """Fee plans, payment milestones and bulk assignment (administrators)."""
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends
+from pydantic import Field, ValidationError
 
 from api.security import admin_user, current_user
 from data_management.dto.common import DTO
 from data_management.dto.fee import FeeAssignment, FeePlanInput, MilestoneSet, fee_type_label
 from data_management.services import fee_service
 from data_management.services.errors import ServiceError
-from pydantic import Field, ValidationError
 
 router = APIRouter(prefix="/fees", tags=["fees"], dependencies=[Depends(current_user)])
 ADMIN = [Depends(admin_user)]
@@ -16,15 +15,15 @@ ADMIN = [Depends(admin_user)]
 
 class AssignDefaults(DTO):
     academic_year_id: int
-    student_class: Optional[str] = None
+    student_class: str | None = None
 
 
 class BulkAssignment(DTO):
-    enrollment_ids: List[int] = Field(min_length=1)
+    enrollment_ids: list[int] = Field(min_length=1)
     fee_type: str
-    fee_plan_id: Optional[int] = None
-    custom_amount_paise: Optional[int] = None
-    reason: Optional[str] = None
+    fee_plan_id: int | None = None
+    custom_amount_paise: int | None = None
+    reason: str | None = None
 
 
 class CopyPlans(DTO):
@@ -34,9 +33,11 @@ class CopyPlans(DTO):
 
 
 @router.get("/plans")
-def plans(academic_year_id: int, fee_type: Optional[str] = None, active_only: bool = False):
-    return [{**p.model_dump(), "label": p.label, "fee_label": fee_type_label(p.fee_type)}
-            for p in fee_service.list_plans(academic_year_id, fee_type, active_only)]
+def plans(academic_year_id: int, fee_type: str | None = None, active_only: bool = False):
+    return [
+        {**p.model_dump(), "label": p.label, "fee_label": fee_type_label(p.fee_type)}
+        for p in fee_service.list_plans(academic_year_id, fee_type, active_only)
+    ]
 
 
 @router.post("/plans", dependencies=ADMIN)
@@ -56,9 +57,15 @@ def delete_plan(plan_id: int):
 
 
 @router.get("/assignments", dependencies=ADMIN)
-def assignments(academic_year_id: int, student_class: Optional[str] = None, section: Optional[str] = None,
-                category: Optional[str] = None):
-    return fee_service.assignment_rows(academic_year_id, student_class or None, section or None, category or None)
+def assignments(
+    academic_year_id: int,
+    student_class: str | None = None,
+    section: str | None = None,
+    category: str | None = None,
+):
+    return fee_service.assignment_rows(
+        academic_year_id, student_class or None, section or None, category or None
+    )
 
 
 @router.post("/assign-defaults", dependencies=ADMIN)
@@ -71,12 +78,16 @@ def assign_bulk(data: BulkAssignment):
     done, failed = 0, []
     for enrollment_id in data.enrollment_ids:
         try:
-            fee_service.assign(FeeAssignment(enrollment_id=enrollment_id,
-                                             **data.model_dump(exclude={"enrollment_ids"})))
+            fee_service.assign(
+                FeeAssignment(enrollment_id=enrollment_id, **data.model_dump(exclude={"enrollment_ids"}))
+            )
             done += 1
         except (ServiceError, ValidationError) as error:  # report per student, keep going
-            text = "; ".join(e["msg"].removeprefix("Value error, ") for e in error.errors()) \
-                if isinstance(error, ValidationError) else str(error)
+            text = (
+                "; ".join(e["msg"].removeprefix("Value error, ") for e in error.errors())
+                if isinstance(error, ValidationError)
+                else str(error)
+            )
             failed.append({"enrollment_id": enrollment_id, "error": text})
     return {"done": done, "failed": failed}
 

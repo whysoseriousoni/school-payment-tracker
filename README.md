@@ -2,6 +2,25 @@
 
 React + FastAPI + SQLite. A rewrite of the Streamlit app with the same database schema.
 
+## Scan an ID card
+
+**Students → Add student → Scan student's ID card**, or **Scan parent's ID card** in the guardian fields. Choose a
+photo of an Aadhaar card (front, or front and back together). The form fills in for you to check; nothing is saved
+until you press the save button.
+
+| Read from the card | Goes to |
+|---|---|
+| Name, date of birth, Aadhaar number | the student |
+| S/O, D/O, C/O name | guardian name |
+| Parent's own card: name, year of birth, mobile | the guardian |
+| Address, gender | shown only (the database has no field for them) |
+
+The reader is [RapidOCR](https://github.com/RapidAI/RapidOCR) (PaddleOCR models, Apache 2.0) on ONNX Runtime. It
+runs on the CPU, works without internet, and the picture is not kept. It reads the **English** text only.
+Use a flat, sharp, well-lit photo. It was built against made-up sample cards, so always compare with the real card.
+On Windows without Docker, it needs the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
 ## Run it on Windows with Docker
 
 Needs [Git](https://git-scm.com/download/win) and [Docker Desktop](https://www.docker.com/products/docker-desktop/). In Docker Desktop, turn on
@@ -21,7 +40,8 @@ cd school-payment-tracker
 | `src\data_store\database.db` | `backend\data_store\database.db` |
 | `src\secrets\identifier.key`, if you have one | `backend\secrets\identifier.key` |
 
-Neither file is ever committed to GitHub. They are imported once, into the Docker volume. After that the volume is the live copy.
+Neither file is ever committed to GitHub. They are imported once, on the first deploy. After that the copy in the
+data folder (below) is the live one.
 
 **3. Deploy, trust the certificate, and start the agent:**
 
@@ -54,13 +74,25 @@ The same from a terminal: `deploy\deploy.ps1 -Action update`.
 
 Don't edit program files on the school computer; the update stops if you do.
 
-### Backups
+### Where the data is
 
-The live database is inside the Docker volume `school-fee-tracker-data`. **Removing the volume, or resetting or uninstalling Docker Desktop, deletes it.**
-The agent copies backups to `host-backups\` every hour (`backup.bat` does it on demand). Copy that folder to
-another disk or cloud drive too.
+The database and its backups are in a normal folder next to the project:
 
-Keep a separate copy of the keys, apart from the database backups (without `identifier.key`, stored Aadhaar
+```
+S:\git_repo\school-payment-tracker-data\
+  database.db     the live database of the Docker app
+  backups\        weekly, manual and pre-update copies
+```
+
+To use another folder, run `deploy\deploy.ps1 -DataDir D:\school-data` once; it is remembered, and the current
+data is copied there. It must be a local disk, not a network share. Don't open `database.db` in another program
+while the app is running; open a copy.
+
+The folder survives removing the container, the image or Docker itself. It does not survive a failed disk, so copy
+`backups\` to another disk or cloud drive. `backup.bat` takes a backup at once.
+
+The keys and HTTPS certificates stay in the Docker volume `school-fee-tracker-data`. **Removing that volume,
+or resetting or uninstalling Docker Desktop, deletes them.** Keep a separate copy of the keys, apart from the database backups (without `identifier.key`, stored Aadhaar
 numbers cannot be read):
 
 ```powershell
@@ -83,10 +115,20 @@ Run and Debug, and press F5. It installs what is missing and starts both over HT
 (UI on <https://localhost:5173>, API on 8443). The browser warns about the certificate until you trust
 `backend/secrets/tls/ca.crt`.
 
-This uses `backend/data_store/database.db`, not the Docker volume. Without Docker, `run.bat` or `./run.sh`
+This uses `backend/data_store/database.db`, not the Docker app's data folder. Without Docker, `run.bat` or `./run.sh`
 serves the built app on 8443; update that copy with `git pull`.
 
 Tests: `pip install -r backend/requirements-dev.txt`, then `cd backend && python -m pytest`.
+
+## Lint and format
+
+```bat
+python scripts\lint.py          & REM check (ruff, ESLint, Prettier)
+python scripts\lint.py --fix    & REM fix and format
+```
+
+In VS Code: **Terminal → Run Task → lint**. GitHub runs lint, tests and the UI build on each push
+(`.github/workflows/check.yml`). The school computer updates from `master`, so wait for a green check.
 
 ## Layout
 
@@ -95,9 +137,10 @@ backend/
   api/routes/        HTTP endpoints
   queries/           all database queries, one file per area (students, fees, payments, dashboard, ...)
   data_management/   tables, business rules, migrations
+  ocr/               ID card reading: engine.py (OCR), id_card.py (picks out the fields)
   updater.py         the app's side of on-demand updates
   run.py             starts the HTTPS server
-frontend/src/        React pages, one CSS file
+frontend/src/        React pages (large ones are folders: pages/students, pages/billing), one CSS file
 deploy/deploy.ps1    build, deploy, update, roll back (Windows + Docker)
 Dockerfile
 ```

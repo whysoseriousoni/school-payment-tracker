@@ -1,5 +1,4 @@
 from datetime import date
-from typing import Optional
 
 from pydantic import NaiveDatetime
 from sqlmodel import Field
@@ -15,19 +14,19 @@ class Payment(TimestampMixin, table=True):
 
     __tablename__ = "payment"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     receipt_no: str = Field(unique=True)
     student_id: int = Field(foreign_key="student.id")
     enrollment_id: int = Field(foreign_key="student_enrollment.id")
     paid_on: date
     amount_paise: int
     payment_method: str
-    payment_notes: Optional[str] = None
-    billing_name: Optional[str] = None
-    notes: Optional[str] = None
+    payment_notes: str | None = None
+    billing_name: str | None = None
+    notes: str | None = None
     amount_in_words: str
-    collected_by: Optional[str] = None
+    collected_by: str | None = None
     is_voided: bool = Field(default=False)
-    void_reason: Optional[str] = None
-    voided_on: Optional[NaiveDatetime] = None
-    voided_by: Optional[str] = None
+    void_reason: str | None = None
+    voided_on: NaiveDatetime | None = None
+    voided_by: str | None = None

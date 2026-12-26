@@ -4,6 +4,7 @@ Fixed lists and enumerations used across the application.
 Enums subclass `str` so they compare equal to the plain strings stored in
 SQLite and serialise cleanly to JSON.
 """
+
 from enum import Enum
 
 # Promotion order matters: a student moves to the next entry in this list.
