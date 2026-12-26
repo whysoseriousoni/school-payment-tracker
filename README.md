@@ -2,9 +2,10 @@
 
 React + FastAPI + SQLite. A rewrite of the Streamlit app with the same database schema.
 
-## Run it on Windows with Podman
+## Run it on Windows with Docker
 
-Needs [Git](https://git-scm.com/download/win) and [Podman](https://podman.io) (run `podman machine init` once).
+Needs [Git](https://git-scm.com/download/win) and [Docker Desktop](https://www.docker.com/products/docker-desktop/). In Docker Desktop, turn on
+**Settings → General → Start Docker Desktop when you sign in**.
 
 **1. Put this code on the `master` branch of your GitHub repository**, then clone it on the school computer:
 
@@ -20,7 +21,7 @@ cd school-payment-tracker
 | `src\data_store\database.db` | `backend\data_store\database.db` |
 | `src\secrets\identifier.key`, if you have one | `backend\secrets\identifier.key` |
 
-Neither file is ever committed to GitHub. They are imported once, into the Podman volume. After that the volume is the live copy.
+Neither file is ever committed to GitHub. They are imported once, into the Docker volume. After that the volume is the live copy.
 
 **3. Deploy, trust the certificate, and start the agent:**
 
@@ -35,6 +36,14 @@ Open <https://localhost:8443>. Your existing usernames and passwords work.
 `-Action install` creates a Windows task that starts the app and the update agent each time you log in
 (`launch-at-startup-windows.bat` does the same).
 
+### Build the image by hand
+
+`deploy.ps1` does this for you. To build without deploying:
+
+```powershell
+docker build -t school-fee-tracker:latest .
+```
+
 ### Updates
 
 Push to `master`, then in the app: **Admin → Updates → Check for updates → Back up and update now**.
@@ -47,7 +56,7 @@ Don't edit program files on the school computer; the update stops if you do.
 
 ### Backups
 
-The live database is inside the Podman volume `school-fee-tracker-data`. **Removing the Podman machine deletes it.**
+The live database is inside the Docker volume `school-fee-tracker-data`. **Removing the volume, or resetting or uninstalling Docker Desktop, deletes it.**
 The agent copies backups to `host-backups\` every hour (`backup.bat` does it on demand). Copy that folder to
 another disk or cloud drive too.
 
@@ -55,7 +64,7 @@ Keep a separate copy of the keys, apart from the database backups (without `iden
 numbers cannot be read):
 
 ```powershell
-podman cp school-fee-tracker:/data/secrets D:\keys-copy
+docker cp school-fee-tracker:/data/secrets D:\keys-copy
 ```
 
 ### Other computers on the school network
@@ -67,17 +76,14 @@ Copy `school-ca.crt` to each one, trust it with the `certutil` command above, an
 New-NetFirewallRule -DisplayName "School Fee Tracker" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow
 ```
 
-If that is not enough, turn on Podman's user-mode networking:
-`podman machine stop; podman machine set --user-mode-networking; podman machine start`.
-
 ## Develop in VS Code
 
-Needs Python 3.10+ and Node 20.19+ or 22.12+. Open the folder, choose **Start app (FastAPI + React)** in
+Needs Python 3.10+ and Node 20.19+ or 22.12+. The virtual environment is `.school`. Open the folder, choose **Start app (FastAPI + React)** in
 Run and Debug, and press F5. It installs what is missing and starts both over HTTPS
 (UI on <https://localhost:5173>, API on 8443). The browser warns about the certificate until you trust
 `backend/secrets/tls/ca.crt`.
 
-This uses `backend/data_store/database.db`, not the Podman volume. Without Podman, `run.bat` or `./run.sh`
+This uses `backend/data_store/database.db`, not the Docker volume. Without Docker, `run.bat` or `./run.sh`
 serves the built app on 8443; update that copy with `git pull`.
 
 Tests: `pip install -r backend/requirements-dev.txt`, then `cd backend && python -m pytest`.
@@ -92,8 +98,8 @@ backend/
   updater.py         the app's side of on-demand updates
   run.py             starts the HTTPS server
 frontend/src/        React pages, one CSS file
-deploy/deploy.ps1    build, deploy, update, roll back (Windows + Podman)
-Containerfile
+deploy/deploy.ps1    build, deploy, update, roll back (Windows + Docker)
+Dockerfile
 ```
 
 ## Sign-in and security

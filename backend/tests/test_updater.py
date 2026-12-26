@@ -51,4 +51,4 @@ def test_refusals(host, tmp_path, monkeypatch, state, message):
 def test_outside_a_container_updates_are_off(host, monkeypatch):
     host(behind=1)
     monkeypatch.delenv("SPT_DEPLOY")
-    assert "Podman" in updater.status()["problem"]
+    assert "Docker" in updater.status()["problem"]

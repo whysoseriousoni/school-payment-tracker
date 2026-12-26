@@ -1,5 +1,5 @@
 <#
-  Deploys School Fee Tracker with Podman on Windows. Needs only git and Podman.
+  Deploys School Fee Tracker with Docker on Windows. Needs only git and Docker Desktop.
 
     deploy.ps1                   first install, or rebuild and restart the checked-out code
     deploy.ps1 -Action update    install the newest origin/master (backup, build, swap, roll back on failure)
@@ -15,7 +15,7 @@ param(
     [string]$Name = 'school-fee-tracker',
     [int]$Port = 8443,
     [string]$Branch = 'master',
-    [string[]]$RunOptions = @()     # extra `podman run` options
+    [string[]]$RunOptions = @()     # extra `docker run` options
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,7 @@ if ($Action -eq 'watch') { $env:GCM_INTERACTIVE = 'never' }
 
 # ---------- helpers ----------
 
-# Runs git / podman, returns its output and throws when it fails.
+# Runs git / docker, returns its output and throws when it fails.
 function Invoke-Tool {
     param([string]$Tool, [string[]]$Arguments, [switch]$AllowFailure)
     $previous = $ErrorActionPreference
@@ -56,11 +56,11 @@ function Get-Commit {
 
 function Test-Container {
     param([string]$Container)
-    return (Invoke-Tool podman @('container', 'exists', $Container) -AllowFailure).Code -eq 0
+    return (Invoke-Tool docker @('container', 'inspect', $Container) -AllowFailure).Code -eq 0
 }
 
 function Test-Running {
-    $state = Invoke-Tool podman @('inspect', '-f', '{{.State.Running}}', $Name) -AllowFailure
+    $state = Invoke-Tool docker @('inspect', '-f', '{{.State.Running}}', $Name) -AllowFailure
     return $state.Code -eq 0 -and ($state.Text -join '').Trim() -eq 'true'
 }
 
@@ -79,12 +79,12 @@ function Get-RunArguments {
 # Runs one container_tools command while the app is stopped.
 function Invoke-Offline {
     param([string]$Image, [string[]]$Command)
-    return Invoke-Tool podman (@('run', '--rm') + (Get-RunArguments) + @($Image, 'python', 'container_tools.py') + $Command)
+    return Invoke-Tool docker (@('run', '--rm') + (Get-RunArguments) + @($Image, 'python', 'container_tools.py') + $Command)
 }
 
 function Start-App {
     param([string]$Image)
-    Invoke-Tool podman (@('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '-p', "${Port}:8443") +
+    Invoke-Tool docker (@('run', '-d', '--name', $Name, '--restart', 'unless-stopped', '-p', "${Port}:8443") +
         (Get-RunArguments) + @($Image)) | Out-Null
 }
 
@@ -92,7 +92,7 @@ function Wait-Healthy {
     $deadline = (Get-Date).AddSeconds(120)
     while ((Get-Date) -lt $deadline) {
         if (-not (Test-Running)) { Start-Sleep 3; if (-not (Test-Running)) { return $false } }
-        if ((Invoke-Tool podman @('exec', $Name, 'python', 'container_tools.py', 'health') -AllowFailure).Code -eq 0) { return $true }
+        if ((Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'health') -AllowFailure).Code -eq 0) { return $true }
         Start-Sleep 2
     }
     return $false
@@ -112,8 +112,8 @@ function Publish-Status {
     $file = [System.IO.Path]::GetTempFileName()
     try {
         [System.IO.File]::WriteAllText($file, ($status | ConvertTo-Json -Depth 5))
-        Invoke-Tool podman @('cp', $file, "${Name}:/tmp/host_status.json") | Out-Null
-        Invoke-Tool podman @('exec', $Name, 'python', 'container_tools.py', 'put-status', '/tmp/host_status.json') | Out-Null
+        Invoke-Tool docker @('cp', $file, "${Name}:/tmp/host_status.json") | Out-Null
+        Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'put-status', '/tmp/host_status.json') | Out-Null
     } catch { Write-Warning $_ } finally { Remove-Item $file -ErrorAction SilentlyContinue }
 }
 
@@ -125,8 +125,8 @@ function Set-Progress {
 }
 
 function Get-DeployedCommit {
-    $label = Invoke-Tool podman @('inspect', '-f', '{{ index .Config.Labels "spt.commit" }}', $Name) -AllowFailure
-    if ($label.Code -eq 0) { return ($label.Text -join '').Trim() }
+    $labels = Invoke-Tool docker @('inspect', '-f', '{{json .Config.Labels}}', $Name) -AllowFailure
+    if ($labels.Code -eq 0) { return "$((($labels.Text -join '') | ConvertFrom-Json).'spt.commit')" }
     return ''
 }
 
@@ -155,9 +155,9 @@ function Update-Versions {
 
 function Build-Image {
     $commit = Git-Line @('rev-parse', 'HEAD')
-    $image = "localhost/${Name}:$($commit.Substring(0, 12))"
+    $image = "${Name}:$($commit.Substring(0, 12))"
     Write-Host "Building $image ..."
-    Invoke-Tool podman @('build', '-t', $image, '--label', "spt.commit=$commit", '-f', 'Containerfile', '.') | Out-Null
+    Invoke-Tool docker @('build', '-t', $image, '--label', "spt.commit=$commit", '-f', 'Dockerfile', '.') | Out-Null
     return $image
 }
 
@@ -169,18 +169,18 @@ function Switch-App {
     $backup = ''
     $hadOld = Test-Container $Name
     if ($hadOld) {
-        $oldImage = (Invoke-Tool podman @('inspect', '-f', '{{.ImageName}}', $Name)) -join ''
-        Invoke-Tool podman @('stop', '-t', '20', $Name) | Out-Null
+        $oldImage = (Invoke-Tool docker @('inspect', '-f', '{{.Config.Image}}', $Name)) -join ''
+        Invoke-Tool docker @('stop', '-t', '20', $Name) | Out-Null
     }
     try {
         if ($hadOld) {
             $backup = "$(Invoke-Offline $oldImage @('backup', 'pre_update') | Where-Object { $_ -like '/data/*.db' } | Select-Object -Last 1)".Trim()
-            Invoke-Tool podman @('rm', '-f', $old) -AllowFailure | Out-Null
-            Invoke-Tool podman @('rename', $Name, $old) | Out-Null
+            Invoke-Tool docker @('rm', '-f', $old) -AllowFailure | Out-Null
+            Invoke-Tool docker @('rename', $Name, $old) | Out-Null
         }
         Start-App $Image
         if (-not (Wait-Healthy)) {
-            $log = (Invoke-Tool podman @('logs', '--tail', '40', $Name) -AllowFailure).Text -join "`n"
+            $log = (Invoke-Tool docker @('logs', '--tail', '40', $Name) -AllowFailure).Text -join "`n"
             Write-Host $log
             throw 'the new version did not start'
         }
@@ -188,39 +188,39 @@ function Switch-App {
         $reason = "$_"
         if ($hadOld) {
             if (Test-Container $old) {
-                Invoke-Tool podman @('rm', '-f', $Name) -AllowFailure | Out-Null
-                Invoke-Tool podman @('rename', $old, $Name) | Out-Null
+                Invoke-Tool docker @('rm', '-f', $Name) -AllowFailure | Out-Null
+                Invoke-Tool docker @('rename', $old, $Name) | Out-Null
                 if ($backup) { Invoke-Offline $oldImage @('restore', $backup) | Out-Null }
             }
-            Invoke-Tool podman @('start', $Name) | Out-Null
+            Invoke-Tool docker @('start', $Name) | Out-Null
         }
         throw $reason
     }
-    if ($hadOld) { Invoke-Tool podman @('rm', '-f', $old) | Out-Null }
+    if ($hadOld) { Invoke-Tool docker @('rm', '-f', $old) | Out-Null }
 }
 
 # First install only: bring in the database and encryption key copied into the clone.
 function Import-ExistingData {
     param([string]$Image)
     if (Test-Container $Name) { return }
-    if ((Invoke-Tool podman @('volume', 'exists', $Volume) -AllowFailure).Code -eq 0) { return }
+    if ((Invoke-Tool docker @('volume', 'inspect', $Volume) -AllowFailure).Code -eq 0) { return }
     $files = @{ 'backend/data_store/database.db' = '/data/store/database.db'; 'backend/secrets/identifier.key' = '/data/secrets/identifier.key' }
     $seed = "$Name-seed"
-    Invoke-Tool podman @('rm', '-f', $seed) -AllowFailure | Out-Null
-    Invoke-Tool podman @('run', '--name', $seed, '-v', "${Volume}:/data", $Image, 'mkdir', '-p', '/data/store', '/data/secrets') | Out-Null
+    Invoke-Tool docker @('rm', '-f', $seed) -AllowFailure | Out-Null
+    Invoke-Tool docker @('run', '--name', $seed, '-v', "${Volume}:/data", $Image, 'mkdir', '-p', '/data/store', '/data/secrets') | Out-Null
     foreach ($source in $files.Keys) {
         if (Test-Path (Join-Path $Repo $source)) {
-            Invoke-Tool podman @('cp', (Join-Path $Repo $source), "${seed}:$($files[$source])") | Out-Null
+            Invoke-Tool docker @('cp', (Join-Path $Repo $source), "${seed}:$($files[$source])") | Out-Null
             Write-Host "Imported $source"
         }
     }
-    Invoke-Tool podman @('rm', $seed) | Out-Null
+    Invoke-Tool docker @('rm', $seed) | Out-Null
 }
 
 function Copy-Backups {
     if (-not (Test-Container $Name)) { return }
     New-Item -ItemType Directory -Force -Path $HostBackups | Out-Null
-    Invoke-Tool podman @('cp', "${Name}:/data/store/backups/.", $HostBackups) -AllowFailure | Out-Null
+    Invoke-Tool docker @('cp', "${Name}:/data/store/backups/.", $HostBackups) -AllowFailure | Out-Null
 }
 
 function Update-App {
@@ -256,9 +256,16 @@ function Use-Lock {
     try { & $Work } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
 }
 
-function Start-Machine {
-    if (-not $OnWindows) { return }
-    Invoke-Tool podman @('machine', 'start') -AllowFailure | Out-Null   # fails harmlessly when already running
+# Docker Desktop takes a while after login, so start it if needed and wait for it.
+function Start-Engine {
+    if ((Invoke-Tool docker @('info') -AllowFailure).Code -eq 0) { return }
+    $desktop = Join-Path "$env:ProgramFiles" 'Docker\Docker\Docker Desktop.exe'
+    if ($OnWindows -and (Test-Path $desktop)) { Start-Process $desktop }
+    $deadline = (Get-Date).AddMinutes(5)
+    while ((Invoke-Tool docker @('info') -AllowFailure).Code -ne 0) {
+        if ((Get-Date) -gt $deadline) { throw 'Docker is not running. Start Docker Desktop and try again.' }
+        Start-Sleep 5
+    }
 }
 
 # ---------- actions ----------
@@ -274,7 +281,8 @@ if ($Action -eq 'install') {
     return
 }
 
-Start-Machine
+try { Start-Engine }
+catch { if ($Action -ne 'watch') { throw }; Write-Warning $_ }   # the agent keeps trying
 
 if ($Action -eq 'deploy') {
     Use-Lock {
@@ -285,7 +293,7 @@ if ($Action -eq 'deploy') {
         Publish-Status
         Copy-Backups
         $caFile = Join-Path $Repo 'school-ca.crt'
-        Invoke-Tool podman @('cp', "${Name}:/data/secrets/tls/ca.crt", $caFile) | Out-Null
+        Invoke-Tool docker @('cp', "${Name}:/data/secrets/tls/ca.crt", $caFile) | Out-Null
         Write-Host "`nRunning at https://localhost:$Port"
         Write-Host "Trust the certificate once:  certutil -user -addstore Root `"$caFile`""
     }
@@ -297,8 +305,8 @@ if ($Action -eq 'deploy') {
     Write-Host "Backups are in $HostBackups"
 } else {
     Write-Host "Update agent running for $Name. Press Ctrl+C to stop."
-    if ((Test-Container $Name) -and -not (Test-Running)) { Invoke-Tool podman @('start', $Name) | Out-Null }
-    $lastRead = Invoke-Tool podman @('exec', $Name, 'cat', '/data/store/host_status.json') -AllowFailure
+    if ((Test-Container $Name) -and -not (Test-Running)) { Invoke-Tool docker @('start', $Name) | Out-Null }
+    $lastRead = Invoke-Tool docker @('exec', $Name, 'cat', '/data/store/host_status.json') -AllowFailure
     if ($lastRead.Code -eq 0) {
         try {
             $saved = ($lastRead.Text -join "`n" | ConvertFrom-Json).last_update
@@ -310,12 +318,12 @@ if ($Action -eq 'deploy') {
     while ($true) {
         try {
             if (Test-Running) {
-                $request = (Invoke-Tool podman @('exec', $Name, 'python', 'container_tools.py', 'take-request')) -join ''
+                $request = (Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'take-request')) -join ''
                 if ($request) {
                     $request = $request | ConvertFrom-Json
                     if ($request.action -eq 'update') {
                         Set-Progress 'running' 'Starting the update.'
-                        Invoke-Tool podman @('exec', $Name, 'python', 'container_tools.py', 'clear-request') | Out-Null
+                        Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'clear-request') | Out-Null
                         $updated = $false
                         try { Use-Lock { $script:Updated = Update-App } }
                         catch { Set-Progress 'failed' "Update not started: $_" }
@@ -331,7 +339,7 @@ if ($Action -eq 'deploy') {
                             }
                         }
                     } else {
-                        Invoke-Tool podman @('exec', $Name, 'python', 'container_tools.py', 'clear-request') | Out-Null
+                        Invoke-Tool docker @('exec', $Name, 'python', 'container_tools.py', 'clear-request') | Out-Null
                         Update-Versions -Fetch
                         $script:Answered = $request.id
                     }
@@ -339,8 +347,8 @@ if ($Action -eq 'deploy') {
                 Publish-Status
                 if ((Get-Date) -ge $nextCopy) { Copy-Backups; $nextCopy = (Get-Date).AddHours(1) }
             } else {
-                Start-Machine
-                if (Test-Container $Name) { Invoke-Tool podman @('start', $Name) -AllowFailure | Out-Null }
+                Start-Engine
+                if (Test-Container $Name) { Invoke-Tool docker @('start', $Name) -AllowFailure | Out-Null }
             }
         } catch { Write-Warning $_ }
         Start-Sleep 5

@@ -1,5 +1,5 @@
 """
-On-demand updates for the Podman deployment.
+On-demand updates for the Docker deployment.
 
 A container cannot rebuild itself, so the app and the host script
 (deploy/deploy.ps1 -Action watch) talk through two files in the data folder:
@@ -80,7 +80,7 @@ def status(fetch: bool = False) -> dict:
               "latest": state.get("latest"), "behind": state.get("behind", 0),
               "commits": state.get("commits") or [], "problem": state.get("problem")}
     if not in_container():
-        result["problem"] = "Updates work in the Podman deployment (deploy\\deploy.ps1). Here, use git pull."
+        result["problem"] = "Updates work in the Docker deployment (deploy\\deploy.ps1). Here, use git pull."
     elif not _agent_running() and result["last_update"].get("phase") not in ("requested", "running"):
         result["problem"] = ("The update agent is not running on the host computer. "
                              "Start it with: deploy\\deploy.ps1 -Action watch")
