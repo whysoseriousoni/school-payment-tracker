@@ -72,3 +72,15 @@ def next_receipt_number(session: Session, academic_year_id: int) -> int:
         ),
         {"y": academic_year_id},
     ).scalar_one()
+
+
+def receipt_numbers_with_reference(session: Session, reference: str) -> list[str]:
+    """Live (not voided) receipts that already quote this transaction number."""
+    rows = session.execute(
+        text(
+            "SELECT receipt_no FROM payment WHERE is_voided = 0 AND upper(payment_notes) = upper(:reference) "
+            "ORDER BY id"
+        ),
+        {"reference": reference},
+    )
+    return [row[0] for row in rows]

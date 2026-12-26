@@ -10,13 +10,21 @@ export function AddStudent({ onAdded }) {
   const [term, setTerm] = useCurrentTerm();
   const [mode, setMode] = useState("new");
   const { data: plans } = useLoad(term ? `/fees/plans${query({ academic_year_id: term, active_only: true })}` : null);
-  const planOptions = (type) =>
-    (plans || [])
-      .filter((p) => p.fee_type === type)
-      .map((p) => [
-        p.id,
-        `${p.code}${p.student_class ? ` (Class ${p.student_class}${p.category ? `, ${p.category}` : ""})` : ""} - ${rupees(p.annual_amount_paise)}`,
-      ]);
+  const [student_class, setClass] = useState("");
+  const [category, setCategory] = useState("");
+  const [picked, setPicked] = useState(null); // tuition plan chosen by hand
+
+  const label = (p) => `${rupees(p.annual_amount_paise)} - ${p.code}${p.category ? ` (${p.category})` : ""}`;
+  const tuition = (plans || []).filter(
+    (p) => p.fee_type === "TUITION" && p.student_class === student_class && (!p.category || p.category === category),
+  );
+  const defaults = tuition.filter((p) => p.is_default);
+  // the default plan (the one for the category first), or the only plan that fits
+  const suggested = defaults.find((p) => p.category) || defaults[0] || (tuition.length === 1 ? tuition[0] : null);
+  const tuitionId = picked ?? (student_class && category && suggested ? String(suggested.id) : "");
+  const van = (plans || []).filter(
+    (p) => p.fee_type === "VAN" && (!p.student_class || p.student_class === student_class),
+  );
 
   const submit = (v) =>
     run(async () => {
@@ -34,17 +42,16 @@ export function AddStudent({ onAdded }) {
           section: v.section,
           roll_no: number(v.roll_no),
         },
-        tuition_plan_id: number(v.tuition_plan_id),
+        tuition_plan_id: number(tuitionId),
         van_plan_id: number(v.van_plan_id),
         identifier: v.full_number || v.last_4_digits ? identifierBody(v) : null,
         guardians: mode === "skip" ? [] : [{ ...guardianLink(mode, v), is_primary: true }],
       });
       toast(`Added ${student.name} (admission no ${student.admission_no}).`);
-      if (!has_tuition)
-        toast(
-          "No default tuition plan matches this class and category - assign one in Fee plans or on Collect fees.",
-          "warning",
-        );
+      if (!has_tuition) toast("No tuition fee was assigned. Add it under the student's Update fees.", "warning");
+      setClass("");
+      setCategory("");
+      setPicked(null);
       onAdded();
     });
 
@@ -68,7 +75,17 @@ export function AddStudent({ onAdded }) {
         <Field label="Full name *" name="name" required />
         <Field label="Date of birth" name="date_of_birth" type="date" max={meta.today} />
         <Field label="Category *">
-          <Select name="category" options={meta.categories} blank="Select…" required />
+          <Select
+            name="category"
+            options={meta.categories}
+            blank="Select…"
+            required
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPicked(null);
+            }}
+          />
         </Field>
         <Field
           label="Date of joining *"
@@ -80,22 +97,43 @@ export function AddStudent({ onAdded }) {
         />
         <Field label="Admission number" name="admission_no" placeholder="Leave blank to auto-number" />
         <Field label="Notes" name="notes" />
+        <AadhaarFields />
         <h2 className="wide">Class and fees</h2>
         <Field label="Class *">
-          <Select name="student_class" options={meta.classes} blank="Select…" required />
+          <Select
+            name="student_class"
+            options={meta.classes}
+            blank="Select…"
+            required
+            value={student_class}
+            onChange={(e) => {
+              setClass(e.target.value);
+              setPicked(null);
+            }}
+          />
         </Field>
         <Field label="Section *">
           <Select name="section" options={meta.sections} />
         </Field>
         <Field label="Roll no (optional)" name="roll_no" type="number" min="1" />
-        <Field label="Tuition fee plan">
-          <Select name="tuition_plan_id" blank="Default for class and category" options={planOptions("TUITION")} />
+        <Field label="Tuition fee (yearly)">
+          <Select
+            name="tuition_choice"
+            value={tuitionId}
+            onChange={(e) => setPicked(e.target.value)}
+            blank={
+              suggested && tuitionId
+                ? undefined
+                : student_class && !tuition.length
+                  ? "No plan for this class"
+                  : "No tuition fee yet"
+            }
+            options={tuition.map((p) => [p.id, label(p)])}
+          />
         </Field>
-        <Field label="Van">
-          <Select name="van_plan_id" blank="No van" options={planOptions("VAN")} />
+        <Field label="Van (only if used)">
+          <Select name="van_plan_id" blank="No van" options={van.map((p) => [p.id, label(p)])} />
         </Field>
-        <h2 className="wide">Aadhaar</h2>
-        <AadhaarFields />
         <h2 className="wide">Guardian</h2>
         <GuardianChooser mode={mode} setMode={setMode} allowSkip />
         <button className="primary">Add student</button>

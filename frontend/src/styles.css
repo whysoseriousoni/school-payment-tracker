@@ -424,8 +424,186 @@ tr.on {
   stroke-width: 2.5;
 }
 
-.scanner {
-  padding: 0.75rem;
-  border: 1px dashed #c4d1de;
+/* ---------- compact spacing ---------- */
+body {
+  font-size: 13px;
+  line-height: 1.4;
+}
+h1 {
+  font-size: 18px;
+}
+h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+p {
+  margin: 4px 0;
+}
+ul {
+  margin: 4px 0;
+}
+aside {
+  width: 180px;
+  padding: 10px 8px;
+  gap: 6px;
+}
+aside a {
+  padding: 3px 8px;
+}
+main {
+  margin-left: 180px;
+  padding: 10px 14px;
+  max-width: 1200px;
+}
+.page {
+  margin-bottom: 6px;
+  align-items: baseline;
+}
+.page > div:first-child {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.card {
+  padding: 8px 10px;
+  margin-bottom: 8px;
   border-radius: 8px;
+}
+.cols {
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.cols .card {
+  margin: 0;
+}
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 10px;
+}
+.grid > button {
+  justify-self: start;
+}
+.filters {
+  margin-bottom: 6px;
+}
+.field {
+  gap: 1px;
+}
+.check {
+  padding: 2px 0;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  padding: 4px 7px;
+}
+button,
+.button {
+  padding: 4px 10px;
+}
+.row {
+  margin-top: 4px;
+  gap: 6px;
+}
+.stats {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.stat {
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+.stat b {
+  font-size: 16px;
+}
+.tabs {
+  margin-bottom: 8px;
+}
+th,
+td {
+  padding: 3px 8px;
+}
+.note {
+  padding: 5px 10px;
+  margin-bottom: 6px;
+}
+.modal video {
+  width: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+.photo {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.student {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.student > b {
+  font-size: 16px;
+}
+.student select {
+  width: auto;
+  margin-left: auto;
+}
+.fee-line {
+  display: flex;
+  gap: 6px 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fee-line > b,
+.fee-line > span {
+  padding-bottom: 5px;
+}
+.fee-line > b {
+  min-width: 240px;
+}
+.fee-line .field {
+  width: 180px;
+}
+.fee-line + form {
+  margin-top: 8px;
+}
+button.add {
+  border-style: dashed;
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
+}
+td.bad,
+.bad {
+  color: var(--bad);
+}
+.chart svg {
+  max-height: 220px;
+}
+.field:has(select[name="tuition_choice"]) {
+  grid-column: span 2;
+}
+/* keep last: overrides the spacing above on phones */
+@media (max-width: 800px) {
+  main {
+    margin: 0;
+    padding: 52px 10px 16px;
+  }
+  .fee-line > b {
+    min-width: 0;
+    width: 100%;
+  }
+  .student select {
+    margin-left: 0;
+  }
+  .tabs button {
+    padding: 4px 8px;
+  }
 }

@@ -161,3 +161,8 @@ def list_payments(
             limit=limit,
         )
         return _read_many(session, rows)
+
+
+def receipts_with_reference(reference: str) -> list[str]:
+    with session_scope() as session:
+        return repo.receipt_numbers_with_reference(session, reference)

@@ -2,11 +2,27 @@
 
 React + FastAPI + SQLite. A rewrite of the Streamlit app with the same database schema.
 
-## Scan an ID card
+## Collect fees
 
-**Students → Add student → Scan student's ID card**, or **Scan parent's ID card** in the guardian fields. Choose a
-photo of an Aadhaar card (front, or front and back together). The form fills in for you to check; nothing is saved
-until you press the save button.
+1. **Collect fees** → search and choose the student.
+2. Press **Collect Tuition Fee**, **Collect Van Fee** or **Collect Other Fee**, and type the amount. **Remove** takes a
+   line off.
+3. Choose the mode. For UPI or card, type the transaction number, or photograph the receipt and it is filled in.
+4. **Save receipt**, check the summary, confirm.
+
+The van fee is never part of the term fee total. Changing what a student owes (tuition plan, van, other fees) is on the
+**Update fees** tab; only administrators can change tuition. **Add student** pre-selects the tuition plan for the class
+and category, and the van only if you choose it.
+
+## Scan an ID card or payment receipt
+
+**Students → Add student → Scan student's ID card**, or **Scan parent's ID card** in the guardian fields. Press
+**Camera** (or **Upload**) with an Aadhaar card; do the back as a second photo if needed. The form fills in for you
+to check; nothing is saved until you press the save button.
+
+For a UPI screen or card slip, the reader looks for a labelled number (UTR, UPI ref, RRN, transaction ID or approval
+code) and warns if that number is already on another receipt. It was built against made-up samples, so compare the
+number with the receipt. The camera works over `https` (or on `localhost`) once you allow it in the browser.
 
 | Read from the card | Goes to |
 |---|---|
@@ -137,7 +153,7 @@ backend/
   api/routes/        HTTP endpoints
   queries/           all database queries, one file per area (students, fees, payments, dashboard, ...)
   data_management/   tables, business rules, migrations
-  ocr/               ID card reading: engine.py (OCR), id_card.py (picks out the fields)
+  ocr/               picture reading: engine.py (OCR), id_card.py and receipt.py (pick out the fields)
   updater.py         the app's side of on-demand updates
   run.py             starts the HTTPS server
 frontend/src/        React pages (large ones are folders: pages/students, pages/billing), one CSS file

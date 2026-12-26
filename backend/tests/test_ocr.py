@@ -5,7 +5,7 @@ import io
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from ocr import engine, id_card
+from ocr import engine, id_card, receipt
 
 FRONT = ["GOVERNMENT OF INDIA", "Kavya Sundaram", "DOB: 14/03/2019", "FEMALE", "2341 2341 2346"]
 
@@ -63,3 +63,26 @@ def test_real_engine_reads_a_card():
         "2019-03-14",
         "2346",
     )
+
+
+# ---------- payment receipts ----------
+
+
+@pytest.mark.parametrize(
+    "lines, reference",
+    [
+        (["Paid successfully", "UPI transaction ID", "636012345678"], "636012345678"),
+        (["Transaction ID T2612261159001234567890", "UTR: 512345678901"], "512345678901"),
+        (["UPI Ref No. 436012345678"], "436012345678"),
+        (["SALE", "BATCH NO 000012", "RRN : 636011223344", "APPR CODE 004521"], "636011223344"),
+        (["Auth Code: 045210"], "045210"),
+    ],
+)
+def test_receipt_reference(lines, reference):
+    assert receipt.parse(lines)["fields"]["reference"] == reference
+
+
+def test_receipt_amount_and_failures():
+    result = receipt.parse(["Payment failed", "₹ 2,500.00", "To 9123456780@upi"])
+    assert result["fields"] == {"amount_paise": 250000}
+    assert len(result["warnings"]) == 2

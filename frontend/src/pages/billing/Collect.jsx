@@ -1,51 +1,125 @@
 import { useState } from "react";
 import { api, day, query, rupees, toPaise } from "../../api";
-import { Card, Check, Field, Form, Modal, Note, Select, Table, useAction, useApp } from "../../ui";
+import { PhotoButtons } from "../../Scanner";
+import { Card, Field, Form, Modal, Note, Pick, Select, useAction, useApp } from "../../ui";
+
+const KINDS = [
+  ["TUITION", "Collect Tuition Fee"],
+  ["VAN", "Collect Van Fee"],
+  ["OTHER", "Collect Other Fee"],
+];
+const kindOf = (due) => (due.fee_type === "TUITION" || due.fee_type === "VAN" ? due.fee_type : "OTHER");
+
+/** One fee being paid now: which fee, what is pending, how much is received. */
+function Line({ line, due, choices, onChange, onRemove }) {
+  const paise = toPaise(line.amount);
+  return (
+    <div className="fee-line">
+      {choices.length > 1 ? (
+        <Pick
+          label="Fee"
+          value={line.id}
+          onChange={(v) => onChange({ id: Number(v) })}
+          options={choices.map((d) => [d.fee_due_id, d.label])}
+        />
+      ) : (
+        <b>{due.label}</b>
+      )}
+      <span>
+        Pending <b>{rupees(due.balance_paise)}</b>
+      </span>
+      <Field
+        label="Amount (₹)"
+        type="number"
+        min="0.01"
+        step="0.01"
+        autoFocus
+        value={line.amount}
+        onChange={(e) => onChange({ amount: e.target.value })}
+      />
+      <button type="button" onClick={() => onChange({ amount: (due.balance_paise / 100).toFixed(2) })}>
+        Full
+      </button>
+      <button type="button" className="danger" onClick={onRemove}>
+        Remove
+      </button>
+      {paise > due.balance_paise && <span className="bad">Only {rupees(due.balance_paise)} is pending</span>}
+    </div>
+  );
+}
+
+/** Payment mode and, for UPI / card, the transaction number (typed or read from a photo). */
+function PaymentMode() {
+  const { meta } = useApp();
+  const [method, setMethod] = useState(meta.methods[0]);
+  const [reference, setReference] = useState("");
+  const [found, setFound] = useState(null);
+  const [run, busy] = useAction();
+
+  const read = (file) => {
+    setFound(null);
+    run(async () => {
+      const body = new FormData();
+      body.append("file", file);
+      const { fields, warnings } = await api.post("/ocr/receipt", body);
+      if (fields.reference) setReference(fields.reference);
+      setFound({ ...fields, warnings });
+    });
+  };
+
+  return (
+    <>
+      <Field label="Mode">
+        <Select
+          name="payment_method"
+          options={meta.methods}
+          value={method}
+          onChange={(e) => setMethod(e.target.value)}
+        />
+      </Field>
+      {method !== "CASH" && (
+        <>
+          <Field
+            label="Reference (UPI / card transaction no)"
+            name="payment_notes"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+          />
+          <PhotoButtons label="Read it from the receipt" busy={busy} onPhoto={read} />
+          {found && (found.reference || found.warnings.length > 0) && (
+            <div className="wide">
+              <Note kind={found.warnings.length ? "warning" : "success"}>
+                {found.reference && `Read ${found.reference}. Check it against the receipt.`}
+                {found.amount_paise > 0 && ` Amount on the receipt: ${rupees(found.amount_paise)}.`}
+                {found.warnings.map((warning) => (
+                  <div key={warning}>{warning}</div>
+                ))}
+              </Note>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
 
 export function Collect({ profile, enrollment, billing, onSaved }) {
   const { meta } = useApp();
   const guardian = profile.guardians.find((g) => g.is_primary) || profile.guardians[0];
   const open = billing.dues.filter((d) => d.balance_paise > 0);
-  const types = [...new Set(open.map((d) => d.fee_type))];
-  const [received, setReceived] = useState("");
-  const [applyTo, setApplyTo] = useState([]);
-  const [picked, setPicked] = useState({}); // fee_due_id -> typed rupees ("" = full balance)
+  const [lines, setLines] = useState([]); // { key, id: fee_due_id, amount: typed rupees }
   const [confirm, setConfirm] = useState(null);
   const [run, busy] = useAction();
 
-  if (!open.length) return <Note kind="success">Nothing is pending for this term.</Note>;
-
-  const lines = open
-    .filter((d) => d.fee_due_id in picked)
-    .map((d) => ({
-      due: d,
-      paise: picked[d.fee_due_id] === "" ? d.balance_paise : toPaise(picked[d.fee_due_id]),
-    }));
-  const total = lines.reduce((sum, line) => sum + line.paise, 0);
-  const problems = lines
-    .filter((l) => l.paise > l.due.balance_paise || l.paise <= 0)
-    .map((l) =>
-      l.paise <= 0
-        ? `${l.due.label}: enter an amount above zero`
-        : `${l.due.label}: only ${rupees(l.due.balance_paise)} is pending`,
-    );
-
-  const fill = () => {
-    let remaining = toPaise(received);
-    const next = {};
-    for (const due of open) {
-      if (remaining <= 0) break;
-      if (applyTo.length && !applyTo.includes(due.fee_type)) continue;
-      const portion = Math.min(remaining, due.balance_paise);
-      next[due.fee_due_id] = (portion / 100).toFixed(2);
-      remaining -= portion;
-    }
-    setPicked(next);
-  };
+  const dueOf = (id) => open.find((d) => d.fee_due_id === id);
+  const unused = (kind) => open.filter((d) => kindOf(d) === kind && !lines.some((l) => l.id === d.fee_due_id));
+  const total = lines.reduce((sum, l) => sum + toPaise(l.amount), 0);
+  const valid =
+    lines.length > 0 && lines.every((l) => toPaise(l.amount) > 0 && toPaise(l.amount) <= dueOf(l.id).balance_paise);
 
   const review = (v) =>
     run(async () => {
-      const words = (await api.get(`/amount-in-words${query({ paise: total })}`)).words;
+      const { words } = await api.get(`/amount-in-words${query({ paise: total })}`);
       setConfirm({
         words,
         body: {
@@ -53,7 +127,7 @@ export function Collect({ profile, enrollment, billing, onSaved }) {
           request_id: crypto.randomUUID(),
           student_id: profile.student_id,
           enrollment_id: enrollment.enrollment_id,
-          allocations: lines.map((l) => ({ fee_due_id: l.due.fee_due_id, amount_paise: l.paise })),
+          allocations: lines.map((l) => ({ fee_due_id: l.id, amount_paise: toPaise(l.amount) })),
         },
       });
     });
@@ -62,115 +136,49 @@ export function Collect({ profile, enrollment, billing, onSaved }) {
     run(async () => {
       const receipt = await api.post("/payments", confirm.body);
       setConfirm(null);
-      setPicked({});
-      setReceived("");
+      setLines([]);
       onSaved(receipt);
     }, "Receipt saved.");
 
   return (
     <Card title="Collect payment">
-      <div className="grid filters">
-        <Field
-          label="Amount received (₹)"
-          type="number"
-          min="0"
-          step="0.01"
-          value={received}
-          onChange={(e) => setReceived(e.target.value)}
-        />
-        <div className="row">
-          {types.map((t) => (
-            <Check
-              key={t}
-              label={meta.fee_types[t]}
-              checked={applyTo.includes(t)}
-              onChange={() => setApplyTo(applyTo.includes(t) ? applyTo.filter((x) => x !== t) : [...applyTo, t])}
-            />
-          ))}
-        </div>
-        <button disabled={toPaise(received) <= 0} onClick={fill} title="Tuition first, then van, then other fees">
-          Fill in order
-        </button>
+      <div className="row">
+        {KINDS.map(([kind, text]) => (
+          <button
+            key={kind}
+            className="add"
+            disabled={!unused(kind).length}
+            title={unused(kind).length ? "" : "Nothing pending, or already added"}
+            onClick={() =>
+              setLines([...lines, { key: crypto.randomUUID(), id: unused(kind)[0].fee_due_id, amount: "" }])
+            }
+          >
+            + {text}
+          </button>
+        ))}
       </div>
-      <p className="muted">
-        Tick a fee to pay its full balance, or type any smaller amount - parents can pay in instalments.
-      </p>
-      <Table
-        rows={open}
-        rowKey={(d) => d.fee_due_id}
-        columns={[
-          [
-            "Pay",
-            (d) => (
-              <input
-                type="checkbox"
-                aria-label={`Pay ${d.label}`}
-                checked={d.fee_due_id in picked}
-                onChange={(e) => {
-                  const next = { ...picked };
-                  if (e.target.checked) next[d.fee_due_id] = "";
-                  else delete next[d.fee_due_id];
-                  setPicked(next);
-                }}
-              />
-            ),
-          ],
-          [
-            "Fee",
-            (d) => (
-              <>
-                {d.label}
-                {d.overdue_paise > 0 && <span className="tag"> overdue {rupees(d.overdue_paise)}</span>}
-              </>
-            ),
-          ],
-          ["Pending", (d) => rupees(d.balance_paise), "num"],
-          [
-            "Pay now (₹)",
-            (d) => (
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                aria-label={`Amount for ${d.label}`}
-                placeholder={d.fee_due_id in picked ? (d.balance_paise / 100).toFixed(2) : "0.00"}
-                value={picked[d.fee_due_id] ?? ""}
-                onChange={(e) => {
-                  const next = { ...picked };
-                  if (e.target.value === "") delete next[d.fee_due_id];
-                  else next[d.fee_due_id] = e.target.value;
-                  setPicked(next);
-                }}
-              />
-            ),
-          ],
-        ]}
-      />
-      {problems.map((p) => (
-        <Note key={p} kind="error">
-          {p}
-        </Note>
+      {!open.length && <p className="muted">Nothing is pending for this term.</p>}
+      {lines.map((line, index) => (
+        <Line
+          key={line.key}
+          line={line}
+          due={dueOf(line.id)}
+          choices={[dueOf(line.id), ...unused(kindOf(dueOf(line.id)))]}
+          onChange={(change) => setLines(lines.map((l, i) => (i === index ? { ...l, ...change } : l)))}
+          onRemove={() => setLines(lines.filter((_, i) => i !== index))}
+        />
       ))}
-      {toPaise(received) > 0 && total > 0 && total !== toPaise(received) && (
-        <Note kind="warning">
-          Selected fees total {rupees(total)}, but the amount received is {rupees(toPaise(received))}.
-        </Note>
+      {lines.length > 0 && (
+        <Form onSubmit={review}>
+          <Field label="Received from" name="billing_name" defaultValue={guardian?.name || ""} required />
+          <Field label="Date" name="paid_on" type="date" defaultValue={meta.today} max={meta.today} required />
+          <PaymentMode />
+          <Field label="Notes" name="notes" />
+          <button className="primary" disabled={!valid}>
+            Save receipt · {rupees(total)}
+          </button>
+        </Form>
       )}
-      <p>
-        <b>Total: {rupees(total)}</b>
-      </p>
-      <Form onSubmit={review}>
-        <Field label="Received from" name="billing_name" defaultValue={guardian?.name || ""} required />
-        <Field label="Payment date" name="paid_on" type="date" defaultValue={meta.today} max={meta.today} required />
-        <Field label="Mode">
-          <Select name="payment_method" options={meta.methods} />
-        </Field>
-        <Field label="Reference (UPI / card transaction no)" name="payment_notes" />
-        <Field label="Notes" name="notes" />
-        <button className="primary" disabled={!lines.length || problems.length > 0}>
-          Review and save receipt
-        </button>
-      </Form>
       {confirm && (
         <Modal title="Confirm receipt" onClose={() => !busy && setConfirm(null)}>
           <p>
@@ -178,9 +186,9 @@ export function Collect({ profile, enrollment, billing, onSaved }) {
             {enrollment.section}
           </p>
           <ul>
-            {lines.map((l) => (
-              <li key={l.due.fee_due_id}>
-                {l.due.label}: {rupees(l.paise)}
+            {confirm.body.allocations.map((a) => (
+              <li key={a.fee_due_id}>
+                {dueOf(a.fee_due_id).label}: {rupees(a.amount_paise)}
               </li>
             ))}
           </ul>
@@ -190,7 +198,8 @@ export function Collect({ profile, enrollment, billing, onSaved }) {
             {confirm.words}
           </p>
           <p>
-            Mode: {confirm.body.payment_method} · Date: {day(confirm.body.paid_on)} · From: {confirm.body.billing_name}
+            {confirm.body.payment_method} {confirm.body.payment_notes} · {day(confirm.body.paid_on)} ·{" "}
+            {confirm.body.billing_name}
           </p>
           <div className="row">
             <button className="primary" disabled={busy} onClick={save}>

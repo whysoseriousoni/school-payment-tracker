@@ -7,7 +7,7 @@ export default function Billing() {
   const [params, setParams] = useSearchParams();
   const student = Number(params.get("student"));
   return (
-    <Page title="Collect fees" hint="Find a student, enter what is being paid now, then issue the receipt.">
+    <Page title="Collect fees">
       {student ? (
         <Student key={student} id={student} wantedYear={Number(params.get("year"))} onClose={() => setParams({})} />
       ) : (

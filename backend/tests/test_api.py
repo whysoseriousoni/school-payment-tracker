@@ -1,10 +1,12 @@
 """HTTP layer: authentication, roles, billing flow, HTTPS certificate."""
 
+import io
 from pathlib import Path
 
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageFont
 
 from api import security
 from api.main import app
@@ -222,3 +224,17 @@ def test_card_reading_needs_a_login_and_a_picture(web):
     assert clerk.post("/api/ocr/id-card", files=files).status_code == 422
     huge = {"files": ("card.png", b"0" * (10 * 1024 * 1024 + 1), "image/png")}
     assert clerk.post("/api/ocr/id-card", files=huge).status_code == 413
+
+
+def test_receipt_picture_fills_the_reference(web):
+    image = Image.new("RGB", (900, 400), "white")
+    draw, font = ImageDraw.Draw(image), ImageFont.load_default(size=36)
+    for row, text in enumerate(["Payment successful", "Amount Rs. 1500", "UPI Ref No 436012345678"]):
+        draw.text((60, 60 + row * 90), text, font=font, fill="black")
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    response = web("clerk", "clerk123").post(
+        "/api/ocr/receipt", files={"file": ("r.png", buffer.getvalue(), "image/png")}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["fields"] == {"reference": "436012345678", "amount_paise": 150000}

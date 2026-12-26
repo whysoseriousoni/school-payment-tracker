@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "./api";
+import { PhotoButtons } from "./Scanner";
 import { Note, useAction } from "./ui";
 
 const LABELS = {
@@ -13,22 +14,21 @@ const LABELS = {
 };
 
 /**
- * "Scan ID card": reads the picture(s) and types what was found into the surrounding form.
- * `targets(found)` returns { formFieldName: value }. Nothing is saved until the form is submitted.
+ * "Scan ID card": reads a photo and types what was found into the surrounding form.
+ * `targets(found)` returns { formFieldName: value }. Take the back too if needed: it only adds to the form.
+ * Nothing is saved until the form is submitted.
  */
 export function CardScanner({ label, targets }) {
   const [result, setResult] = useState(null);
   const [run, busy] = useAction();
+  const box = useRef(null);
 
-  const scan = (event) => {
-    const input = event.target;
-    const { form } = input;
-    const files = [...input.files];
-    if (!files.length) return;
+  const scan = (file) => {
+    const form = box.current.closest("form");
     setResult(null);
     run(async () => {
       const body = new FormData();
-      files.forEach((file) => body.append("files", file));
+      body.append("files", file);
       const { fields, warnings } = await api.post("/ocr/id-card", body);
       const filled = [];
       for (const [name, value] of Object.entries(targets(fields))) {
@@ -39,18 +39,12 @@ export function CardScanner({ label, targets }) {
         }
       }
       setResult({ filled, warnings, address: fields.address, gender: fields.gender });
-    }).finally(() => {
-      input.value = ""; // so the same picture can be chosen again
     });
   };
 
   return (
-    <div className="wide scanner">
-      <label className="field">
-        <span>{label} (photo of the front, and the back if needed)</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={scan} />
-      </label>
-      {busy && <p className="muted">Reading the card…</p>}
+    <div className="wide" ref={box}>
+      <PhotoButtons label={label} busy={busy} onPhoto={scan} />
       {result && (
         <Note kind={result.filled.length ? "success" : "warning"}>
           {result.filled.length
