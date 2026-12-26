@@ -1,0 +1,12 @@
+**/__pycache__
+**/node_modules
+frontend/dist*
+backend/data_store/*.db*
+backend/data_store/backups
+backend/data_store/*.json
+backend/secrets
+backend/logs
+backend/tests
+deploy
+.venv
+.git

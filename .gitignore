@@ -1,0 +1,23 @@
+# data, secrets and logs: never commit these - the updater relies on it
+backend/data_store/*.db
+backend/data_store/*.db-journal
+backend/data_store/*.db-wal
+backend/data_store/*.db-shm
+backend/data_store/backups/
+backend/data_store/update_state.json*
+backend/secrets/
+backend/logs/
+.env
+
+# generated
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+frontend/node_modules/
+frontend/dist/
+frontend/dist.new/
+frontend/dist.old/
+host-backups/
+school-ca.crt
+deploy/app.env

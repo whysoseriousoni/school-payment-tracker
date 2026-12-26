@@ -1,0 +1,14 @@
+# Python 3.10 or newer
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+sqlmodel==0.0.47
+SQLAlchemy==2.0.54
+pydantic==2.13.5
+pandas==2.3.3          # pandas 3.x requires Python 3.11+
+num2words==0.5.14
+cryptography==46.0.6   # Aadhaar AES-GCM encryption, HTTPS certificate generation
+argon2-cffi==25.1.0    # password hashing
+bcrypt==5.0.0          # verifies passwords created by the Streamlit version
+openpyxl==3.1.5        # Excel reports and backups
+tzdata==2026.4         # time zone data for zoneinfo on Windows
