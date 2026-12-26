@@ -7,8 +7,8 @@
             "request": "launch",
             "program": "${workspaceFolder}/backend/run.py",
             "cwd": "${workspaceFolder}/backend",
-            "python": "${workspaceFolder}/.venv/bin/python",
-            "windows": { "python": "${workspaceFolder}/.venv/Scripts/python.exe" },
+            "python": "${workspaceFolder}/.school/bin/python",
+            "windows": { "python": "${workspaceFolder}/.school/Scripts/python.exe" },
             "console": "integratedTerminal",
             "justMyCode": true,
             "presentation": { "hidden": false, "group": "app", "order": 2 }

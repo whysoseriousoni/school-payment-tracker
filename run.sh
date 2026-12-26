@@ -3,4 +3,4 @@
 set -e
 cd "$(dirname "$0")"
 python3 scripts/setup.py --build
-exec .venv/bin/python backend/run.py
+exec .school/bin/python backend/run.py

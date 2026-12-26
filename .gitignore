@@ -13,7 +13,7 @@ backend/logs/
 __pycache__/
 *.pyc
 .pytest_cache/
-.venv/
+.school/
 frontend/node_modules/
 frontend/dist/
 frontend/dist.new/

@@ -8,5 +8,5 @@ backend/secrets
 backend/logs
 backend/tests
 deploy
-.venv
+.school
 .git
